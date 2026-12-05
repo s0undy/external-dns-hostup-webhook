@@ -71,6 +71,9 @@ CNAME is stored as an ALIAS record.
 
 ## Development
 
+How the webhook works, how it is built, tested and released, and why it is
+amd64 only: [Development](docs/development.md).
+
 ```shell
 make static-analysis   # gofumpt, golangci-lint, go vet
 make unit-test

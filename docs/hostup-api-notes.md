@@ -5,6 +5,21 @@ real zone with the scripts in `scripts/api-probe/`. Where this differs from
 the [published docs](https://developer.hostup.se/endpoints/domain-services/),
 the observed behaviour wins and is what the webhook implements.
 
+## Endpoints used
+
+Base URL `https://cloud.hostup.se/api/v2`, authenticated with
+`Authorization: Bearer <key>`. The key needs `read:dns` and `write:dns`.
+
+| Call                                        | Use                       |
+| ------------------------------------------- | ------------------------- |
+| `GET /dns-zones?limit&cursor`               | List zones, cursor paging |
+| `GET /dns-zones/{id}/records`               | All records, no paging    |
+| `POST /dns-zones/{id}/records`              | Create one record         |
+| `PUT /dns-zones/{id}/records/{recordId}`    | Replace one record        |
+| `DELETE /dns-zones/{id}/records/{recordId}` | Delete one record         |
+
+`POST`, `PUT` and `PATCH` need `Content-Type: application/json`.
+
 ## Zones
 
 - `GET /dns-zones` returns `{data, hasMore, nextCursor}`. Zone objects have
@@ -72,8 +87,9 @@ generic 400 (`_sip._tcp._x`), while `_sip._tcp`, `_sip._tcp.x` and
 
 ## Updates and deletes
 
-- `PUT` replaces the record. Changing TTL, value, priority, weight or port
-  in place keeps the ID.
+- `PUT` replaces the whole record: a missing `ttl` becomes 3600 and a
+  missing `name` moves the record to the apex, so both are always sent.
+  Changing TTL, value, priority, weight or port in place keeps the ID.
 - `PUT` that makes the record equal to another one (type, name, value)
   deletes the edited record and returns the other record with **its** ID;
   a later `PUT` on the old ID answers `404 dns_record_not_found`.
@@ -116,3 +132,13 @@ All errors seen were `application/problem+json`:
   (ISO 8601) are sent on every response, but they track a per-IP rolling
   limit, not the key budget: `Remaining` stayed above 140 while the key
   budget ran out. The webhook does not use them.
+
+## Open questions for HostUp
+
+The published docs disagree with themselves or with what was observed:
+
+- Whether record lists include `proxied` (the records-list and zone pages
+  disagree). The webhook does not use it.
+- Apex NS records are documented as listed, and SRV `weight` and `port` as
+  separate fields; neither was observed.
+- `recordCount` is documented on the zone list but not returned.

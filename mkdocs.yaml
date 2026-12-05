@@ -19,7 +19,7 @@ nav:
       - Endpoints: endpoints.md
       - Metrics: metrics.md
   - Development:
-      - Development plan: PLAN.md
+      - Development: development.md
       - HostUp API notes: hostup-api-notes.md
 
 markdown_extensions:
