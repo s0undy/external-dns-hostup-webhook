@@ -13,7 +13,6 @@ builds:
       - linux
     goarch:
       - amd64
-      - arm64
     ldflags:
       - -X 'main.Version={{.Version}}'
       - -X 'main.Gitsha={{.ShortCommit}}'
@@ -31,7 +30,6 @@ dockers_v2:
       - "{{ .Env.REGISTRY }}/{{ .Env.IMAGE_NAME }}"
     platforms:
       - linux/amd64
-      - linux/arm64
     tags:
       - "{{ .Tag }}"
       - "latest"

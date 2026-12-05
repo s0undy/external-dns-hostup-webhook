@@ -6,7 +6,8 @@ on:
 
 jobs:
   release:
-    # Builds multi-arch images, so it needs a Docker daemon.
+    # Builds images, so it needs a Docker daemon. amd64 only: the runner
+    # nodes have no binfmt_misc, so QEMU cannot be set up.
     runs-on: dind
     env:
       REGISTRY_HOST: git.josefssonit.se
@@ -24,10 +25,6 @@ jobs:
         uses: https://github.com/actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: Set up QEMU
-        uses: https://github.com/docker/setup-qemu-action@v4
-        with:
-          platforms: linux/amd64,linux/arm64
       - name: Set up Docker Buildx
         uses: https://github.com/docker/setup-buildx-action@v4
       - name: Log in to the registry

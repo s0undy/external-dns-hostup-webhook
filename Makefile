@@ -88,17 +88,17 @@ all: unit-test build ## Run the unit tests and build the binary
 ##@ Docker
 
 .PHONY: docker-build
-docker-build: build-arm64 build-amd64 ## Build images for all platforms
+docker-build: build-amd64 ## Build the amd64 image
 	docker buildx build \
-		--platform linux/amd64,linux/arm64 \
+		--platform linux/amd64 \
 		-t $(IMAGE) \
 		-f localbuild.Dockerfile \
 		.
 
 .PHONY: docker-all
-docker-all: build-arm64 build-amd64 ## Build and push images
+docker-all: build-amd64 ## Build and push the amd64 image
 	docker buildx build \
-		--platform linux/amd64,linux/arm64 \
+		--platform linux/amd64 \
 		-t $(IMAGE) \
 		-f localbuild.Dockerfile \
 		--push .

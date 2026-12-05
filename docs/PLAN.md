@@ -156,9 +156,10 @@ stored as ALIAS and read back as CNAME, and deletes.
 
 ### Stage 6: packaging and CI
 
-- [x] Distroless non-root `Dockerfile`, goreleaser (amd64/arm64), image and
-  release on the Forgejo registry. `make release-check` builds both
-  images locally; the amd64 image was run and answered its probes.
+- [x] Distroless non-root `Dockerfile`, goreleaser (amd64 only since
+  2026-12-05: the runner nodes lack binfmt_misc for QEMU), image and
+  release on the Forgejo registry. `make release-check` builds the
+  image locally; it was run and answered its probes.
 - [x] Forgejo Actions: `ci.yml` (runner `docker`: static analysis, tests,
   license check, build) and `release.yml` (runner `dind`, on `v*` tags).
 - [x] Forgejo Actions: `docs.yml` builds the site with `--strict`.
@@ -166,10 +167,10 @@ stored as ALIAS and read back as CNAME, and deletes.
   container.
 - [x] Renovate config.
 
-Exit: a tag produces a multi-arch image in the Forgejo registry.
-Pending: a Forgejo access token with `write:package` and
-`write:repository` stored as the `RELEASE_TOKEN` Actions secret, then a
-push and a `v*` tag.
+Exit: a tag produces an amd64 image in the Forgejo registry.
+`RELEASE_TOKEN` is set and `v0.1.0` was pushed; that release failed
+setting up QEMU (no binfmt_misc on the runner nodes), so the release now
+builds amd64 only. Pending: a successful release run.
 
 ### Stage 7: documentation ✅
 
