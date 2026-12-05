@@ -154,7 +154,7 @@ Also verified live against the test zone through the webhook socket:
 create (A, TXT, MX, SRV), multi-value update with TTL change, apex CNAME
 stored as ALIAS and read back as CNAME, and deletes.
 
-### Stage 6: packaging and CI
+### Stage 6: packaging and CI ✅
 
 - [x] Distroless non-root `Dockerfile`, goreleaser (amd64 only since
   2026-12-05: the runner nodes lack binfmt_misc for QEMU), image and
@@ -168,9 +168,9 @@ stored as ALIAS and read back as CNAME, and deletes.
 - [x] Renovate config.
 
 Exit: a tag produces an amd64 image in the Forgejo registry.
-`RELEASE_TOKEN` is set and `v0.1.0` was pushed; that release failed
-setting up QEMU (no binfmt_misc on the runner nodes), so the release now
-builds amd64 only. Pending: a successful release run.
+- [x] `v0.1.0` released on 2026-12-05: CI, docs and release runs passed.
+  The first attempt failed setting up QEMU (no binfmt_misc on the runner
+  nodes); the tag was moved to the amd64-only fix.
 
 ### Stage 7: documentation ✅
 
