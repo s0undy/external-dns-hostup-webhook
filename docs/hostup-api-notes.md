@@ -155,6 +155,28 @@ All errors seen were `application/problem+json`:
   limit, not the key budget: `Remaining` stayed above 140 while the key
   budget ran out. The webhook does not use them.
 
+## Bulk DNS endpoint (not used)
+
+`POST /api/v2/domains/bulk/dns` was evaluated for a bulk mode and left out;
+see [Limitations](limitations.md#not-supported). Observed on 2026-12-05,
+on a `linked` zone:
+
+- The call answers `202` with a `dbj_` job, polled at `GET /api/jobs/{id}`
+  (outside `/api/v2`). `data.status` goes `running`, then `completed`.
+- `add` with 4 records in one zone finished within 4 seconds, with 40
+  records in about 10 seconds: roughly 0.25 seconds per record.
+- `add` of a record identical (type, name, value) to an existing one
+  creates a **second** record and reports it as added, unlike
+  `POST /dns-zones/{id}/records`.
+- Relative names (`b1._edns-probe`) landed below the zone as expected, and
+  TXT and MX values read back as with the per-record endpoint.
+
+Documented but not probed: only `linked` zones are accepted, not
+`dns_only`; `update` matches stored full names while `name` takes a
+label, so it adds instead of replacing; `delete` works by whole name, type
+or value; jobs are not atomic per zone; bulk calls are limited to 20 per
+minute per IP, and each poll counts against the key budget.
+
 ## Open questions for HostUp
 
 The published docs disagree with themselves or with what was observed:

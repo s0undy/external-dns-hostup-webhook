@@ -115,6 +115,11 @@ limit. The webhook logs a warning and exports `zone_records` and
 ## Not supported
 
 - Hetzner-style labels: HostUp records have no labels or comments.
-- A bulk mode: HostUp's bulk DNS endpoint is asynchronous and per domain,
-  and does not fit ExternalDNS's model.
+- A bulk mode: HostUp's bulk DNS endpoint could only be used for creates
+  (its update and delete cannot target single records) and only in
+  `linked` zones. Its jobs run asynchronously, about 50 seconds for a full
+  zone of 200 records, close to the webhook timeout, and a create sent
+  again after a timeout makes a duplicate record. With at most 200 records
+  per zone, the first sync of one zone already fits in the request
+  budget, so the webhook writes record by record.
 - HostUp's CDN proxying (`proxied`) is not managed.
