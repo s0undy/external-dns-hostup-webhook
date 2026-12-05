@@ -110,8 +110,10 @@ HOSTUP_API_KEY = "sk_live_..."
   of them. What the probes found is in
   [HostUp API notes](hostup-api-notes.md).
 - **End-to-end**: `test/e2e/README.md` runs ExternalDNS with the webhook in
-  kind against a real zone. Last run for v0.1.0: create, update, apex,
-  restart without changes, recovery after the key was blocked, and delete.
+  kind against a real zone. Last run for v0.2.0: create, update, apex,
+  TLSA, non-apex ALIAS, multi-string TXT, wildcard, restart without
+  changes (with a graceful shutdown), and delete. Recovery after the key
+  was blocked was last run for v0.1.0.
 
 ## CI and releases
 

@@ -1,0 +1,31 @@
+# Record types and forms added after v0.1.0: TLSA, a non-apex ALIAS (CNAME
+# with the alias property), a multi-string TXT value and a wildcard. Names
+# sit below _edns-probe-e2e, like endpoints.yaml.
+apiVersion: externaldns.k8s.io/v1alpha1
+kind: DNSEndpoint
+metadata:
+  name: e2e-features
+spec:
+  endpoints:
+    - dnsName: _443._tcp.tlsa._edns-probe-e2e.${ZONE}
+      recordType: TLSA
+      recordTTL: 300
+      # Upper case and split: the webhook compares it as HostUp stores it.
+      targets:
+        - "3 1 1 0123456789ABCDEF0123456789ABCDEF
+          0123456789abcdef0123456789abcdef"
+    - dnsName: al._edns-probe-e2e.${ZONE}
+      recordType: CNAME
+      recordTTL: 300
+      targets: [lb.example.net]
+      providerSpecific:
+        - name: alias
+          value: "true"
+    - dnsName: m._edns-probe-e2e.${ZONE}
+      recordType: TXT
+      recordTTL: 300
+      targets: ['"v=DKIM1; p=abc" "def"']
+    - dnsName: "*._edns-probe-e2e.${ZONE}"
+      recordType: A
+      recordTTL: 300
+      targets: [192.0.2.20]

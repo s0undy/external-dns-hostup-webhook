@@ -1,7 +1,7 @@
 # ExternalDNS - HostUp Webhook
 
 > [!NOTE]
-> The latest version is **v0.1.0**.
+> The latest version is **v0.2.0**.
 
 [ExternalDNS](https://github.com/kubernetes-sigs/external-dns) keeps DNS
 records in step with Kubernetes resources. This webhook lets it manage
@@ -36,7 +36,7 @@ provider:
   webhook:
     image:
       repository: git.josefssonit.se/s0undy/external-dns-hostup-webhook
-      tag: "v0.1.0"
+      tag: "v0.2.0"
     env:
       - name: HOSTUP_API_KEY
         valueFrom:

@@ -21,5 +21,7 @@ policy: sync
 domainFilters: [${ZONE}]
 txtOwnerId: edns-e2e
 txtPrefix: "reg-%{record_type}."
-managedRecordTypes: [A, AAAA, CNAME, MX, SRV, NS, TXT]
+managedRecordTypes: [A, AAAA, CNAME, MX, SRV, NS, TXT, TLSA]
 interval: 20s
+extraArgs:
+  - --txt-wildcard-replacement=wildcard
