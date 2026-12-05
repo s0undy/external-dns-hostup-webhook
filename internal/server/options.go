@@ -23,6 +23,9 @@ type SocketOptions struct {
 	// Socket timeouts in milliseconds.
 	ReadTimeout  int `env:"READ_TIMEOUT" default:"60000"`
 	WriteTimeout int `env:"WRITE_TIMEOUT" default:"60000"`
+	// Milliseconds that requests in progress get to finish on shutdown;
+	// keep it below the pod's terminationGracePeriodSeconds.
+	ShutdownTimeout int `env:"SHUTDOWN_TIMEOUT" default:"25000"`
 }
 
 // NewSocketOptions reads the socket options from the environment.
@@ -52,4 +55,9 @@ func (o SocketOptions) ReadTimeoutDuration() time.Duration {
 // WriteTimeoutDuration returns the write timeout.
 func (o SocketOptions) WriteTimeoutDuration() time.Duration {
 	return time.Duration(o.WriteTimeout) * time.Millisecond
+}
+
+// ShutdownTimeoutDuration returns the shutdown timeout.
+func (o SocketOptions) ShutdownTimeoutDuration() time.Duration {
+	return time.Duration(o.ShutdownTimeout) * time.Millisecond
 }

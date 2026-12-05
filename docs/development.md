@@ -73,7 +73,12 @@ Every request first takes a slot from a sliding 5-minute window of 300
 requests; when none is left, the request fails without reaching HostUp.
 
 **Shutdown.** On SIGINT or SIGTERM the health and readiness probes start
-failing and the process exits.
+failing and the webhook socket stops accepting connections. Requests in
+progress, such as an `ApplyChanges` halfway through its API calls, get
+`SHUTDOWN_TIMEOUT` to finish before the process exits. The webhook socket
+is served with the handlers of ExternalDNS's `StartHTTPApi`, but by the
+webhook's own `http.Server`, because `StartHTTPApi` has no way to stop
+it.
 
 ## Tooling
 

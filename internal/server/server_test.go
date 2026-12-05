@@ -17,7 +17,7 @@ import (
 
 var socketVars = []string{
 	"WEBHOOK_HOST", "WEBHOOK_PORT", "METRICS_HOST", "METRICS_PORT",
-	"READ_TIMEOUT", "WRITE_TIMEOUT",
+	"READ_TIMEOUT", "WRITE_TIMEOUT", "SHUTDOWN_TIMEOUT",
 }
 
 func TestSocketOptions(t *testing.T) {
@@ -30,6 +30,7 @@ func TestSocketOptions(t *testing.T) {
 	t.Setenv("METRICS_PORT", "9090")
 	t.Setenv("READ_TIMEOUT", "1500")
 	t.Setenv("WRITE_TIMEOUT", "2500")
+	t.Setenv("SHUTDOWN_TIMEOUT", "3500")
 
 	o, err := NewSocketOptions()
 	if err != nil {
@@ -42,9 +43,10 @@ func TestSocketOptions(t *testing.T) {
 		t.Errorf("metrics address = %q", got)
 	}
 	if o.ReadTimeoutDuration() != 1500*time.Millisecond ||
-		o.WriteTimeoutDuration() != 2500*time.Millisecond {
-		t.Errorf("timeouts = %v, %v", o.ReadTimeoutDuration(),
-			o.WriteTimeoutDuration())
+		o.WriteTimeoutDuration() != 2500*time.Millisecond ||
+		o.ShutdownTimeoutDuration() != 3500*time.Millisecond {
+		t.Errorf("timeouts = %v, %v, %v", o.ReadTimeoutDuration(),
+			o.WriteTimeoutDuration(), o.ShutdownTimeoutDuration())
 	}
 }
 

@@ -22,14 +22,19 @@ Kubernetes restarts it.
 
 ## Sockets
 
-| Variable        | Description                | Default     |
-| --------------- | -------------------------- | ----------- |
-| `WEBHOOK_HOST`  | Webhook address            | `localhost` |
-| `WEBHOOK_PORT`  | Webhook port               | `8888`      |
-| `METRICS_HOST`  | Metrics and health address | `0.0.0.0`   |
-| `METRICS_PORT`  | Metrics and health port    | `8080`      |
-| `READ_TIMEOUT`  | Socket read timeout in ms  | `60000`     |
-| `WRITE_TIMEOUT` | Socket write timeout in ms | `60000`     |
+| Variable           | Description                      | Default     |
+| ------------------ | -------------------------------- | ----------- |
+| `WEBHOOK_HOST`     | Webhook address                  | `localhost` |
+| `WEBHOOK_PORT`     | Webhook port                     | `8888`      |
+| `METRICS_HOST`     | Metrics and health address       | `0.0.0.0`   |
+| `METRICS_PORT`     | Metrics and health port          | `8080`      |
+| `READ_TIMEOUT`     | Socket read timeout in ms        | `60000`     |
+| `WRITE_TIMEOUT`    | Socket write timeout in ms       | `60000`     |
+| `SHUTDOWN_TIMEOUT` | Time to finish requests, in ms   | `25000`     |
+
+On SIGTERM, requests in progress get `SHUTDOWN_TIMEOUT` to finish. Keep it
+below the pod's `terminationGracePeriodSeconds` (30 seconds unless set),
+or Kubernetes kills the process first.
 
 Keep `WEBHOOK_HOST` on `localhost`: the webhook socket has no
 authentication and is meant only for the ExternalDNS container in the same

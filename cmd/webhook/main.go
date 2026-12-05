@@ -5,8 +5,11 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -16,6 +19,7 @@ import (
 	"git.josefssonit.se/s0undy/external-dns-hostup-webhook/internal/hostup/provider"
 	"git.josefssonit.se/s0undy/external-dns-hostup-webhook/internal/metrics"
 	"git.josefssonit.se/s0undy/external-dns-hostup-webhook/internal/server"
+	"github.com/prometheus/client_golang/prometheus"
 	webhookapi "sigs.k8s.io/external-dns/provider/webhook/api"
 )
 
@@ -35,8 +39,8 @@ func main() {
 	}
 }
 
-// run starts both sockets and blocks until a signal arrives on sig or the
-// metrics socket fails. The probes report unready once it returns.
+// run reads the configuration and serves the webhook until a signal
+// arrives on sig.
 func run(sig <-chan os.Signal) error {
 	sockets, err := server.NewSocketOptions()
 	if err != nil {
@@ -62,46 +66,72 @@ func run(sig <-chan os.Signal) error {
 	}
 	m.RegisterBudget(client.Budget())
 	p := provider.New(cfg, client, m)
+	return serve(sig, *sockets, webhookHandler(p), m.Registry())
+}
 
+// webhookHandler serves the routes of ExternalDNS's StartHTTPApi, which
+// cannot be shut down.
+func webhookHandler(p *provider.HostUpProvider) http.Handler {
+	ws := &webhookapi.WebhookServer{Provider: p}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", ws.NegotiateHandler)
+	mux.HandleFunc(webhookapi.UrlRecords, ws.RecordsHandler)
+	mux.HandleFunc(webhookapi.UrlAdjustEndpoints, ws.AdjustEndpointsHandler)
+	return mux
+}
+
+// serve runs both sockets until a signal arrives on sig or a socket
+// fails. On a signal the probes turn unready and requests in progress get
+// the shutdown timeout to finish.
+func serve(
+	sig <-chan os.Signal, o server.SocketOptions, webhook http.Handler,
+	registry *prometheus.Registry,
+) error {
 	status := &server.Status{}
 	status.SetHealthy(true)
 	defer func() {
 		status.SetHealthy(false)
 		status.SetReady(false)
 	}()
-	slog.Info("starting metrics socket", "address",
-		sockets.MetricsAddress())
-	failed := make(chan error, 1)
+	failed := make(chan error, 2)
+	slog.Info("starting metrics socket", "address", o.MetricsAddress())
 	go func() {
-		failed <- server.NewMetricsSocket(status, m.Registry()).
-			Serve(*sockets, nil)
+		err := server.NewMetricsSocket(status, registry).Serve(o, nil)
+		failed <- fmt.Errorf("metrics socket stopped: %w", err)
 	}()
 
-	slog.Info("starting webhook socket", "address",
-		sockets.WebhookAddress())
-	started := make(chan struct{})
-	// StartHTTPApi exits the process itself if it cannot listen.
-	go webhookapi.StartHTTPApi(webhookapi.ServerOptions{
-		Provider:     p,
-		StartedChan:  started,
-		ProviderPort: sockets.WebhookAddress(),
-		ReadTimeout:  sockets.ReadTimeoutDuration(),
-		WriteTimeout: sockets.WriteTimeoutDuration(),
-	})
-	select {
-	case <-started:
-		status.SetReady(true)
-	case err := <-failed:
-		return fmt.Errorf("metrics socket stopped: %w", err)
+	slog.Info("starting webhook socket", "address", o.WebhookAddress())
+	l, err := net.Listen("tcp", o.WebhookAddress())
+	if err != nil {
+		return fmt.Errorf("cannot listen on the webhook socket: %w", err)
 	}
+	srv := &http.Server{
+		Handler:      webhook,
+		ReadTimeout:  o.ReadTimeoutDuration(),
+		WriteTimeout: o.WriteTimeoutDuration(),
+	}
+	go func() {
+		failed <- fmt.Errorf("webhook socket stopped: %w", srv.Serve(l))
+	}()
+	status.SetReady(true)
 
 	select {
-	case s := <-sig:
-		slog.Info("shutting down", "signal", s.String())
-		return nil
 	case err := <-failed:
-		return fmt.Errorf("metrics socket stopped: %w", err)
+		return err
+	case s := <-sig:
+		slog.Info("shutting down", "signal", s.String(),
+			"timeout", o.ShutdownTimeoutDuration())
 	}
+	status.SetHealthy(false)
+	status.SetReady(false)
+	ctx, cancel := context.WithTimeout(context.Background(),
+		o.ShutdownTimeoutDuration())
+	defer cancel()
+	if err := srv.Shutdown(ctx); err != nil {
+		return fmt.Errorf("requests still in progress at shutdown: %w",
+			err)
+	}
+	return nil
 }
 
 func setupLogging(debug bool) {

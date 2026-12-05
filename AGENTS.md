@@ -32,8 +32,10 @@ license-check and build; docs changes run `mkdocs build --strict`.
 ## Architecture
 
 - `cmd/webhook/main.go` wires everything: socket options and provider
-  config from the environment, the API client, metrics, and
-  `webhookapi.StartHTTPApi` from `sigs.k8s.io/external-dns`. A separate
+  config from the environment, the API client, metrics, and the webhook
+  socket: the handlers of `webhookapi.WebhookServer` from
+  `sigs.k8s.io/external-dns` on an own `http.Server`, so that a signal
+  lets requests in progress finish (`SHUTDOWN_TIMEOUT`). A separate
   metrics socket serves health, readiness and Prometheus metrics.
 - `internal/hostup/api`: HTTP client. GETs retry on 429/5xx; writes never
   retry. Every request first takes a slot from `Budget` (sliding window,
