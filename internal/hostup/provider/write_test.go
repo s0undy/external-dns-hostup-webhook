@@ -33,6 +33,12 @@ func writes(c *fakeClient) []string {
 	return out
 }
 
+// aliasEp returns a CNAME endpoint with the alias property.
+func aliasEp(name string, ttl int, targets ...string) *endpoint.Endpoint {
+	return ep(name, "CNAME", ttl, targets...).
+		WithAliasProperty(endpoint.AliasTrue)
+}
+
 func zoneA() *fakeClient {
 	return newFakeClient(api.Zone{ID: "za", Name: "a.se"})
 }
@@ -97,6 +103,52 @@ func TestApplyChanges(t *testing.T) {
 					Type: "TXT", Name: "t", Value: "heritage=external-dns",
 					TTL: 300,
 				},
+			},
+		},
+		{
+			name: "create TLSA",
+			changes: plan.Changes{Create: []*endpoint.Endpoint{
+				ep("_443._tcp.a.se", "TLSA", 300, "3 1 1 "+sha256),
+			}},
+			want: []string{
+				"CreateRecord za TLSA _443._tcp 3 1 1 " + sha256,
+			},
+		},
+		{
+			name: "create CNAME with alias property as ALIAS",
+			changes: plan.Changes{Create: []*endpoint.Endpoint{
+				aliasEp("x.a.se", 300, "lb.example.net"),
+			}},
+			want: []string{"CreateRecord za ALIAS x lb.example.net"},
+		},
+		{
+			name: "update CNAME to ALIAS in place",
+			records: []api.Record{
+				{
+					ID: "r1", Type: "CNAME", Name: "x.a.se",
+					Value: "lb.example.net", TTL: 300,
+				},
+			},
+			changes: plan.Changes{UpdateNew: []*endpoint.Endpoint{
+				aliasEp("x.a.se", 300, "lb.example.net"),
+			}},
+			want: []string{
+				"UpdateRecord za r1 ALIAS x lb.example.net",
+			},
+		},
+		{
+			name: "update ALIAS to CNAME in place",
+			records: []api.Record{
+				{
+					ID: "r1", Type: "ALIAS", Name: "x.a.se",
+					Value: "lb.example.net", TTL: 300,
+				},
+			},
+			changes: plan.Changes{UpdateNew: []*endpoint.Endpoint{
+				ep("x.a.se", "CNAME", 300, "lb.example.net"),
+			}},
+			want: []string{
+				"UpdateRecord za r1 CNAME x lb.example.net",
 			},
 		},
 		{
@@ -244,15 +296,20 @@ func TestApplyChanges(t *testing.T) {
 					ID: "r4", Type: "ALIAS", Name: "a.se",
 					Value: "lb.example.net", TTL: 300,
 				},
+				{
+					ID: "r5", Type: "ALIAS", Name: "x.a.se",
+					Value: "lb.example.net", TTL: 300,
+				},
 			},
 			changes: plan.Changes{Delete: []*endpoint.Endpoint{
 				ep("www.a.se", "A", 300, "192.0.2.1"),
 				ep("a.se", "CNAME", 300, "lb.example.net"),
+				aliasEp("x.a.se", 300, "lb.example.net"),
 				ep("gone.a.se", "A", 300, "192.0.2.1"),
 			}},
 			want: []string{
 				"DeleteRecord za r1", "DeleteRecord za r2",
-				"DeleteRecord za r4",
+				"DeleteRecord za r4", "DeleteRecord za r5",
 			},
 		},
 		{
@@ -386,6 +443,10 @@ func TestApplyChangesRejects(t *testing.T) {
 		{
 			"TXT with quote", ep("t.a.se", "TXT", 300, `say "hi"`),
 			"double quotes",
+		},
+		{
+			"bad TLSA", ep("_443._tcp.a.se", "TLSA", 300, "3 1 1 ab"),
+			"64 hex characters",
 		},
 		{
 			"unsupported type", ep("a.se", "CAA", 300, `0 issue "x"`),
@@ -614,6 +675,9 @@ func TestRoundTrip(t *testing.T) {
 		ep("t.a.se", "TXT", 300, `"heritage=external-dns,x=y"`),
 		ep("sub.a.se", "NS", 300, "ns1.example.net."),
 		ep("ö.a.se", "AAAA", 300, "2001:db8::1"),
+		ep("_443._tcp.a.se", "TLSA", 300,
+			"3 1 1 "+strings.ToUpper(sha256)),
+		aliasEp("x.a.se", 300, "lb.example.net."),
 	}
 	c := zoneA()
 	p, _, _, _ := newTestProvider(hostup.Configuration{}, c)

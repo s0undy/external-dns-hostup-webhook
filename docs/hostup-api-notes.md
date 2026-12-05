@@ -50,6 +50,13 @@ Base URL `https://cloud.hostup.se/api/v2`, authenticated with
   return `priority` and `value` = `"weight port target"`; `weight` and
   `port` are null.
 - TXT: `value` is the text, see below.
+- TLSA: `value` is `usage selector matching-type data`. The data is
+  stored in lower case, and data split by spaces is joined. A usage over
+  3, non-hex data, or data of the wrong length for the matching type is
+  refused with a generic 400.
+- CAA: `value` is `flags tag "value"`; the value must be quoted
+  (`0 issue letsencrypt.org` is refused with a generic 400) and is stored
+  and read back with the quotes.
 
 TXT details:
 
@@ -83,13 +90,17 @@ generic 400 (`_sip._tcp._x`), while `_sip._tcp`, `_sip._tcp.x` and
   exists.
 - ALIAS at the apex: accepted; several ALIAS values are accepted; an A
   record can coexist with ALIAS records.
-- ALIAS is also accepted on non-apex names.
+- ALIAS is also accepted on non-apex names. A trailing dot in its target
+  is stripped; an IP address as target is refused with a generic 400.
+- An ALIAS and a CNAME cannot share a name: either order answers
+  `409 dns_conflict`. A TXT record can share a name with an ALIAS.
 
 ## Updates and deletes
 
 - `PUT` replaces the whole record: a missing `ttl` becomes 3600 and a
   missing `name` moves the record to the apex, so both are always sent.
-  Changing TTL, value, priority, weight or port in place keeps the ID.
+  Changing TTL, value, priority, weight or port in place keeps the ID, and
+  so does changing the type (CNAME to ALIAS was probed).
 - `PUT` that makes the record equal to another one (type, name, value)
   deletes the edited record and returns the other record with **its** ID;
   a later `PUT` on the old ID answers `404 dns_record_not_found`.
@@ -118,6 +129,8 @@ All errors seen were `application/problem+json`:
 | MX without priority         | 400    | `invalid_request`      | `/priority` |
 | TXT with embedded `"`       | 400    | `invalid_request`      | none        |
 | CNAME next to an A, or apex | 409    | `dns_conflict`         | none        |
+| CNAME and ALIAS at one name | 409    | `dns_conflict`         | none        |
+| Invalid TLSA or bare CAA    | 400    | `invalid_request`      | none        |
 | Unknown zone                | 404    | `dns_zone_not_found`   | none        |
 | Unknown record on `PUT`     | 404    | `dns_record_not_found` | none        |
 | Key budget used up          | 500    | `internal_error`       | none        |

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,9 +21,13 @@ import (
 func epString(ep *endpoint.Endpoint) string {
 	t := slices.Clone([]string(ep.Targets))
 	slices.Sort(t)
-	return ep.DNSName + " " + ep.RecordType + " " +
+	s := ep.DNSName + " " + ep.RecordType + " " +
 		strconv.FormatInt(int64(ep.RecordTTL), 10) + " " +
 		endpoint.Targets(t).String()
+	for _, ps := range ep.ProviderSpecific {
+		s += " " + ps.Name + "=" + ps.Value
+	}
+	return s
 }
 
 func epStrings(eps []*endpoint.Endpoint) []string {
@@ -33,6 +38,10 @@ func epStrings(eps []*endpoint.Endpoint) []string {
 	slices.Sort(out)
 	return out
 }
+
+// sha256 is TLSA certificate data of the length matching type 1 needs.
+const sha256 = "0123456789abcdef0123456789abcdef" +
+	"0123456789abcdef0123456789abcdef"
 
 func TestRecordsToEndpoints(t *testing.T) {
 	recs := []api.Record{
@@ -86,7 +95,11 @@ func TestRecordsToEndpoints(t *testing.T) {
 		},
 		{Type: "CAA", Name: "a.se", Value: `0 issue "x"`, TTL: 300},
 		{
-			Type: "TLSA", Name: "_443._tcp.a.se", Value: "3 1 1 ab",
+			Type: "TLSA", Name: "_443._tcp.a.se", Value: "3 1 1 " + sha256,
+			TTL: 300,
+		},
+		{
+			Type: "TLSA", Name: "_444._tcp.a.se", Value: "3 1 1 ab",
 			TTL: 300,
 		},
 		{Type: "A", Name: "ö.a.se", Value: "192.0.2.3", TTL: 300},
@@ -94,6 +107,7 @@ func TestRecordsToEndpoints(t *testing.T) {
 	}
 	eps, skipped := recordsToEndpoints("a.se", recs)
 	want := []string{
+		"_443._tcp.a.se TLSA 300 3 1 1 " + sha256,
 		"_dmarc.a.se TXT 300 v=DMARC1; p=none",
 		"_sip._tcp.a.se SRV 300 10 5 5060 sip.a.se",
 		"_xmpp._tcp.a.se SRV 300 1 2 3 xmpp.a.se",
@@ -101,6 +115,7 @@ func TestRecordsToEndpoints(t *testing.T) {
 		"a.se CNAME 300 lb.example.net",
 		"a.se MX 300 10 mx1.a.se;20 mx2.a.se",
 		"c.a.se CNAME 300 target.example.com",
+		"sub.a.se CNAME 300 lb.example.net alias=true",
 		"sub.a.se NS 300 ns1.example.net",
 		"upper.a.se A 300 192.0.2.4",
 		"www.a.se A 300 192.0.2.1;192.0.2.2",
@@ -111,10 +126,9 @@ func TestRecordsToEndpoints(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("endpoints:\n got %q\nwant %q", got, want)
 	}
-	// SOA, apex NS, non-apex ALIAS, MX without priority, two bad SRV,
-	// CAA, TLSA.
-	if skipped != 8 {
-		t.Fatalf("skipped = %d, want 8", skipped)
+	// SOA, apex NS, MX without priority, two bad SRV, CAA, bad TLSA.
+	if skipped != 7 {
+		t.Fatalf("skipped = %d, want 7", skipped)
 	}
 }
 
@@ -133,12 +147,16 @@ func TestAdjustEndpoints(t *testing.T) {
 		endpoint.NewEndpointWithTTL("t.a.se", "TXT", 300,
 			`"heritage=external-dns"`, `plain`, `"`),
 		endpoint.NewEndpointWithTTL("ö.a.se", "A", 300, "192.0.2.1"),
+		endpoint.NewEndpointWithTTL("_443._tcp.a.se", "TLSA", 300,
+			"3 1 1 "+strings.ToUpper(sha256[:32])+" "+sha256[32:],
+			"3 1 1 xyz"),
 	}
 	out, err := p.AdjustEndpoints(in)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
+		"_443._tcp.a.se TLSA 300 3 1 1 " + sha256 + ";3 1 1 xyz",
 		"_s._tcp.a.se SRV 300 1 2 3 sip.a.se",
 		"a.se MX 300 10 mx.a.se",
 		"c.a.se CNAME 300 Target.xn--nda.example",
@@ -154,10 +172,68 @@ func TestAdjustEndpoints(t *testing.T) {
 	}
 }
 
+func TestAdjustEndpointsAlias(t *testing.T) {
+	c := newFakeClient(
+		api.Zone{ID: "za", Name: "a.se"},
+		api.Zone{ID: "zs", Name: "sub.a.se"},
+	)
+	p, _, _, _ := newTestProvider(hostup.Configuration{}, c)
+	alias := func(name, value string) *endpoint.Endpoint {
+		return endpoint.NewEndpointWithTTL(name, "CNAME", 300,
+			"lb.example.net").WithProviderSpecific("alias", value)
+	}
+	in := func() []*endpoint.Endpoint {
+		return []*endpoint.Endpoint{
+			alias("x.a.se", "true"),
+			alias("y.a.se", "false"),
+			alias("a.se", "true"),
+			alias("sub.a.se", "true"),
+			endpoint.NewEndpointWithTTL("z.a.se", "A", 300,
+				"192.0.2.1").WithProviderSpecific("alias", "true"),
+		}
+	}
+
+	// Without records read, the apex is not known.
+	out, err := p.AdjustEndpoints(in())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"a.se CNAME 300 lb.example.net alias=true",
+		"sub.a.se CNAME 300 lb.example.net alias=true",
+		"x.a.se CNAME 300 lb.example.net alias=true",
+		"y.a.se CNAME 300 lb.example.net",
+		"z.a.se A 300 192.0.2.1 alias=true",
+	}
+	if got := epStrings(out); !slices.Equal(got, want) {
+		t.Fatalf("endpoints:\n got %q\nwant %q", got, want)
+	}
+
+	// After Records, an apex CNAME loses the property: it is stored as
+	// ALIAS anyway and read back without it.
+	if _, err := p.Records(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if out, err = p.AdjustEndpoints(in()); err != nil {
+		t.Fatal(err)
+	}
+	want = []string{
+		"a.se CNAME 300 lb.example.net",
+		"sub.a.se CNAME 300 lb.example.net",
+		"x.a.se CNAME 300 lb.example.net alias=true",
+		"y.a.se CNAME 300 lb.example.net",
+		"z.a.se A 300 192.0.2.1 alias=true",
+	}
+	if got := epStrings(out); !slices.Equal(got, want) {
+		t.Fatalf("endpoints:\n got %q\nwant %q", got, want)
+	}
+}
+
 func TestAdjustTargetMalformed(t *testing.T) {
 	for _, tt := range []struct{ typ, in string }{
 		{"MX", "mx.a.se"},
 		{"SRV", "1 2 sip.a.se"},
+		{"TLSA", "3 1 1"},
 	} {
 		if got := adjustTarget(tt.typ, tt.in); got != tt.in {
 			t.Errorf("adjustTarget(%s, %q) = %q", tt.typ, tt.in, got)

@@ -24,8 +24,7 @@ runtime and process metrics.
 | `zone_record_limit`  | Gauge | `zone` | Records HostUp serves per zone      |
 
 Records are skipped when ExternalDNS cannot manage them: the SOA, apex NS
-records, record types other than A, AAAA, CNAME, MX, NS, SRV and TXT, and
-records whose value cannot be read. When `zone_records` goes above
+records, CAA records, and records whose value cannot be read. When `zone_records` goes above
 `zone_record_limit`, some records of the zone are not served; see
 [Limitations](limitations.md#200-records-per-zone).
 

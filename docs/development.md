@@ -16,8 +16,9 @@ Design decisions:
 | -------------------- | --------------------------------------------------- |
 | ExternalDNS          | Built against `sigs.k8s.io/external-dns` v0.24.0    |
 | Logging              | `log/slog`, text format                             |
-| Record types         | A, AAAA, CNAME, MX, NS, SRV, TXT                    |
+| Record types         | A, AAAA, CNAME, MX, NS, SRV, TXT, TLSA; no CAA      |
 | Apex CNAME           | Written as ALIAS; apex ALIAS read back as CNAME     |
+| Other ALIAS          | CNAME with the `alias` property, both ways          |
 | Refused change (4xx) | `ApplyChanges` fails; ExternalDNS retries next loop |
 | TTL out of range     | Clamped to 60..86400 in `AdjustEndpoints`           |
 | Mixed TTLs in a set  | Report the lowest; the next update aligns them      |
@@ -44,12 +45,15 @@ Design decisions:
 seconds if set), drops those the domain filter excludes, and reads every
 record of each remaining zone. Records are grouped into one endpoint per
 name and type, converted to ExternalDNS's formats (punycode names, MX as
-`priority host`, SRV as `priority weight port target`, apex ALIAS as
-CNAME), and records the webhook does not manage are skipped.
+`priority host`, SRV as `priority weight port target`, TLSA with
+lower-case data, ALIAS as CNAME, with the `alias` property outside the
+apex), and records the webhook does not manage are skipped.
 
 **Adjusting.** `AdjustEndpoints` brings desired endpoints into the same
-form: punycode names, no trailing dots, unquoted TXT values and clamped
-TTLs, so the plan only contains real differences.
+form: punycode names, no trailing dots, unquoted TXT values, canonical
+TLSA values, the `alias` property only where `Records` reports it, and
+clamped TTLs, so the plan only contains real differences. Whether a name
+is a zone apex comes from the zones `Records` read just before.
 
 **Writing.** `ApplyChanges` reuses the records read by `Records` if they
 are less than 30 seconds old (ExternalDNS calls it right after), and
@@ -58,7 +62,9 @@ longest matching name, converts every change before calling the API, and
 then runs all deletes, then all creates, then all updates, stopping at the
 first error. Updates are diffs: kept values with a new TTL are updated,
 removed values are rewritten in place into added ones, and the rest are
-deleted or created. The cached records are dropped after every apply.
+deleted or created. A CNAME endpoint covers both CNAME and ALIAS records
+of its name, so a switch between the two is one in-place update. The
+cached records are dropped after every apply.
 
 **API client.** GET requests are retried twice on 429 and 5xx answers,
 with a growing pause and honouring `Retry-After` up to 30 seconds. Writes

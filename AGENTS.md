@@ -47,8 +47,9 @@ license-check and build; docs changes run `mkdocs build --strict`.
     endpoints (punycode, no trailing dots, unquoted TXT, clamped TTL) so
     plans contain only real differences.
   - `convert.go`: HostUp records to endpoints and back. HostUp stores one
-    record per value, so records are grouped per name+type; apex ALIAS is
-    read as CNAME and apex CNAME written as ALIAS.
+    record per value, so records are grouped per name+type. ALIAS is read
+    as CNAME (with the `alias` property outside the apex); apex CNAME and
+    CNAME with `alias=true` are written as ALIAS.
   - `changes.go`: `ApplyChanges` converts all changes up front
     (`planOperations`), then executes deletes, creates, updates in that
     order and stops at the first error. Updates are minimal diffs that

@@ -15,7 +15,9 @@ import (
 
 // fakeClient is an in-memory HostUp API. It mimics the observed behaviour:
 // full names in responses, duplicate creates return the existing record,
-// and an update that equals another record deletes the edited one.
+// an update that equals another record deletes the edited one, a CNAME
+// cannot share its name (409), and TLSA data is stored in lower case and
+// in one piece.
 type fakeClient struct {
 	zones   []api.Zone
 	records map[string][]api.Record
@@ -100,7 +102,29 @@ func (f *fakeClient) toRecord(zoneID string, in api.RecordInput,
 	if in.Type == "SRV" && in.Weight != nil && in.Port != nil {
 		r.Value = fmt.Sprintf("%d %d %s", *in.Weight, *in.Port, r.Value)
 	}
+	if f := strings.Fields(in.Value); in.Type == "TLSA" && len(f) > 3 {
+		r.Value = strings.Join(f[:3], " ") + " " +
+			strings.ToLower(strings.Join(f[3:], ""))
+	}
 	return r
+}
+
+// conflict returns HostUp's 409 for a CNAME at the apex or a CNAME
+// sharing its name with another record.
+func (f *fakeClient) conflict(zoneID string, r api.Record,
+	skipID string,
+) error {
+	err := &api.Error{Status: 409, Code: "dns_conflict"}
+	if r.Type == "CNAME" && r.Name == f.zoneName(zoneID) {
+		return err
+	}
+	for _, x := range f.records[zoneID] {
+		if x.ID != skipID && x.Name == r.Name &&
+			(x.Type == "CNAME" || r.Type == "CNAME") {
+			return err
+		}
+	}
+	return nil
 }
 
 func (f *fakeClient) find(zoneID string, r api.Record, skipID string) int {
@@ -124,6 +148,9 @@ func (f *fakeClient) CreateRecord(_ context.Context, zoneID string,
 	if i := f.find(zoneID, r, ""); i >= 0 {
 		existing := f.records[zoneID][i]
 		return &existing, nil
+	}
+	if err := f.conflict(zoneID, r, ""); err != nil {
+		return nil, err
 	}
 	f.add(zoneID, r)
 	created := f.records[zoneID][len(f.records[zoneID])-1]
@@ -153,6 +180,9 @@ func (f *fakeClient) UpdateRecord(_ context.Context, zoneID,
 		other := recs[j]
 		f.records[zoneID] = append(recs[:idx], recs[idx+1:]...)
 		return &other, nil
+	}
+	if err := f.conflict(zoneID, r, recordID); err != nil {
+		return nil, err
 	}
 	recs[idx] = r
 	return &r, nil

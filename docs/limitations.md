@@ -6,10 +6,17 @@ it is recorded in [HostUp API notes](hostup-api-notes.md).
 
 ## Record types
 
-The webhook manages **A, AAAA, CNAME, MX, NS, SRV and TXT** records. Other
-records in a zone (CAA, TLSA, ALIAS outside the apex, the SOA and the apex
-NS records) are left alone and counted in `skipped_records`. A change of any
-other type fails.
+The webhook manages **A, AAAA, CNAME, MX, NS, SRV, TXT and TLSA**
+records, and ALIAS records as CNAMEs (see below). Other records in a zone
+(CAA, the SOA and the apex NS records) are left alone and counted in
+`skipped_records`. A change of any other type fails.
+
+CAA is not supported because ExternalDNS cannot ask for it: it is not one
+of its record types, and the `DNSEndpoint` resource refuses it.
+
+TLSA values are written as `usage selector matching-type data`, for example
+`3 1 1 0123...`. The data is compared in lower case and without spaces,
+which is how HostUp stores it.
 
 ## SRV record names
 
@@ -17,11 +24,18 @@ HostUp refuses an SRV record whose name has a third label starting with an
 underscore, such as `_sip._tcp._internal.example.com`. Names like
 `_sip._tcp.example.com` and `_sip._tcp.host.example.com` work.
 
-## CNAME at the zone apex
+## CNAME and ALIAS
 
 HostUp refuses a CNAME at the apex. An apex CNAME from ExternalDNS (for
 example for a load balancer hostname) is stored as an **ALIAS** record, and
 an apex ALIAS is reported back to ExternalDNS as a CNAME.
+
+Elsewhere, a CNAME with ExternalDNS's `alias` property (the annotation
+`external-dns.alpha.kubernetes.io/alias: "true"`, or `--prefer-alias` for
+every CNAME) is stored as an ALIAS record, which unlike a CNAME can share
+its name with other records. Such ALIAS records are reported back as
+CNAMEs with the `alias` property. Adding or removing the property switches
+the existing record between CNAME and ALIAS in place.
 
 ## One record per value
 

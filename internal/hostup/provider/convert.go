@@ -34,6 +34,7 @@ var supportedTypes = map[string]bool{
 	endpoint.RecordTypeNS:    true,
 	endpoint.RecordTypeSRV:   true,
 	endpoint.RecordTypeTXT:   true,
+	endpoint.RecordTypeTLSA:  true,
 }
 
 // toASCII converts the non-ASCII labels of a name to punycode. HostUp
@@ -99,9 +100,12 @@ func recordsToEndpoints(
 	for _, r := range records {
 		name := strings.ToLower(toASCII(r.Name))
 		typ := r.Type
-		// An apex CNAME is stored as ALIAS; see endpointToInputs.
-		if typ == typeALIAS && name == zone {
+		// ALIAS is reported as CNAME, outside the apex with the alias
+		// property; see hostupType.
+		alias := false
+		if typ == typeALIAS {
 			typ = endpoint.RecordTypeCNAME
+			alias = name != zone
 		}
 		if !supportedTypes[typ] ||
 			(typ == endpoint.RecordTypeNS && name == zone) {
@@ -124,6 +128,9 @@ func recordsToEndpoints(
 				// Logged by ExternalDNS: a label is too long.
 				skipped++
 				continue
+			}
+			if alias {
+				ep.WithAliasProperty(endpoint.AliasTrue)
 			}
 			sets[k] = ep
 			eps = append(eps, ep)
@@ -150,6 +157,12 @@ func recordTarget(typ string, r api.Record) (string, error) {
 		return srvTarget(r)
 	case endpoint.RecordTypeCNAME, endpoint.RecordTypeNS:
 		return normalizeHost(r.Value), nil
+	case endpoint.RecordTypeTLSA:
+		t, err := endpoint.NewTLSARecord(r.Value)
+		if err != nil {
+			return "", err
+		}
+		return t.String(), nil
 	}
 	return r.Value, nil
 }
@@ -192,6 +205,11 @@ func adjustTarget(typ, target string) string {
 		}
 		f[3] = normalizeHost(f[3])
 		return strings.Join(f, " ")
+	case endpoint.RecordTypeTLSA:
+		// HostUp stores the hex in lower case and in one piece.
+		if t, err := endpoint.NewTLSARecord(target); err == nil {
+			return t.String()
+		}
 	case endpoint.RecordTypeTXT:
 		// HostUp stores "abc" as abc.
 		if len(target) >= 2 && strings.HasPrefix(target, `"`) &&
@@ -200,6 +218,21 @@ func adjustTarget(typ, target string) string {
 		}
 	}
 	return target
+}
+
+// wantsAlias reports whether a CNAME endpoint asks for an ALIAS record.
+func wantsAlias(ep *endpoint.Endpoint) bool {
+	return ep.GetAliasProperty() == endpoint.AliasTrue
+}
+
+// adjustAlias keeps the alias property of a CNAME endpoint only where
+// Records reports it: set to "true" on a name that is not a zone apex.
+// An apex CNAME is stored as ALIAS anyway and read back without it.
+func adjustAlias(ep *endpoint.Endpoint, zones []zone) {
+	z, ok := findZone(zones, ep.DNSName)
+	if !wantsAlias(ep) || (ok && z.name == ep.DNSName) {
+		ep.DeleteProviderSpecificProperty(endpoint.ProviderSpecificAlias)
+	}
 }
 
 // clampTTL keeps a configured TTL inside the range HostUp accepts.

@@ -141,13 +141,26 @@ func (p *HostUpProvider) Records(
 }
 
 // AdjustEndpoints brings desired endpoints into the form Records returns:
-// punycode names, no trailing dots, unquoted TXT values and TTLs in the
+// punycode names, no trailing dots, unquoted TXT values, canonical TLSA
+// values, the alias property only on non-apex CNAMEs and TTLs in the
 // range HostUp accepts.
 func (p *HostUpProvider) AdjustEndpoints(
 	endpoints []*endpoint.Endpoint,
 ) ([]*endpoint.Endpoint, error) {
+	// ExternalDNS calls Records right before, so the snapshot tells
+	// which names are a zone apex.
+	p.mu.Lock()
+	var zones []zone
+	if p.snap != nil {
+		zones = p.snap.zones
+	}
+	p.mu.Unlock()
+
 	for _, ep := range endpoints {
 		ep.DNSName = strings.ToLower(normalizeHost(ep.DNSName))
+		if ep.RecordType == endpoint.RecordTypeCNAME {
+			adjustAlias(ep, zones)
+		}
 		if ttl := clampTTL(ep.RecordTTL); ttl != ep.RecordTTL {
 			slog.Info("TTL out of range, clamped", "name", ep.DNSName,
 				"type", ep.RecordType, "ttl", ep.RecordTTL, "used", ttl)

@@ -128,12 +128,17 @@ with SOPS and Flux's decryption, or create it by hand as shown above.
   [issue 6125](https://github.com/kubernetes-sigs/external-dns/issues/6125)
   for apex records.
 - **Record types:** ExternalDNS manages A, AAAA and CNAME by default. To
-  manage MX, SRV, NS or TXT records too (for example from `DNSEndpoint`
-  resources), list them in `managedRecordTypes`:
+  manage MX, SRV, NS, TXT or TLSA records too (for example from
+  `DNSEndpoint` resources), list them in `managedRecordTypes`:
 
     ```yaml
-    managedRecordTypes: [A, AAAA, CNAME, MX, SRV, NS, TXT]
+    managedRecordTypes: [A, AAAA, CNAME, MX, SRV, NS, TXT, TLSA]
     ```
+
+- **ALIAS records:** a CNAME with the annotation
+  `external-dns.alpha.kubernetes.io/alias: "true"` (or every CNAME, with
+  ExternalDNS's `--prefer-alias`) is stored as an ALIAS record; see
+  [Limitations](limitations.md#cname-and-alias).
 
 - **`--webhook-provider-write-timeout=55s`:** ExternalDNS gives a webhook
   call its read timeout plus its write timeout, 15 seconds by default.

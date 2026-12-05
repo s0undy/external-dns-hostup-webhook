@@ -152,23 +152,29 @@ func findZone(zones []zone, name string) (zone, bool) {
 	return best, found
 }
 
-// hostupType returns the type the endpoint is stored as: an apex CNAME is
-// stored as ALIAS, since HostUp refuses CNAME at the apex.
+// hostupType returns the type the endpoint is stored as: a CNAME is
+// stored as ALIAS at the apex, where HostUp refuses CNAME, and when the
+// endpoint has the alias property.
 func hostupType(z zone, ep *endpoint.Endpoint) string {
 	if ep.RecordType == endpoint.RecordTypeCNAME &&
-		strings.ToLower(ep.DNSName) == z.name {
+		(strings.ToLower(ep.DNSName) == z.name || wantsAlias(ep)) {
 		return typeALIAS
 	}
 	return ep.RecordType
 }
 
-// currentSet returns the records of the endpoint's name and type.
+// currentSet returns the records of the endpoint's name and type. For a
+// CNAME endpoint that is both CNAME and ALIAS records, so that switching
+// between the two rewrites the records instead of creating conflicting
+// ones.
 func currentSet(z zone, ep *endpoint.Endpoint, ws workset) []api.Record {
 	name := strings.ToLower(ep.DNSName)
-	typ := hostupType(z, ep)
 	var set []api.Record
 	for _, r := range ws[z.id] {
-		if r.Type == typ && strings.ToLower(toASCII(r.Name)) == name {
+		match := r.Type == ep.RecordType ||
+			(ep.RecordType == endpoint.RecordTypeCNAME &&
+				r.Type == typeALIAS)
+		if match && strings.ToLower(toASCII(r.Name)) == name {
 			set = append(set, r)
 		}
 	}
@@ -291,7 +297,8 @@ func planUpdate(
 			continue
 		}
 		kept[t] = true
-		if r.TTL != ttl {
+		// HostUp changes the type in place (CNAME and ALIAS).
+		if r.TTL != ttl || r.Type != hostupType(z, ep) {
 			in, err := recordInput(z, ep, t, ttl)
 			if err != nil {
 				return nil, err
@@ -370,6 +377,10 @@ func recordInput(
 		if strings.Contains(t, `"`) {
 			return in, fmt.Errorf("TXT value %q: HostUp refuses "+
 				"embedded double quotes", t)
+		}
+	case endpoint.RecordTypeTLSA:
+		if _, err := endpoint.NewTLSARecord(t); err != nil {
+			return in, err
 		}
 	}
 	return in, nil
