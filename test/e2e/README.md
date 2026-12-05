@@ -30,9 +30,12 @@ each (`scripts/api-probe/hostup.sh GET /dns-zones/<id>/records`):
 2. `endpoints-updated.yaml`: rewrites values in place, changes a TTL, adds
    an MX value, removes the TXT record.
 3. `apex.yaml`: an apex CNAME, stored as ALIAS.
-4. `kubectl rollout restart deploy/external-dns`: the logs must show no
-   record changes afterwards.
-5. Delete both `DNSEndpoint` resources: every test record is removed.
+4. `features.yaml`: TLSA (stored in lower case, in one piece), a non-apex
+   ALIAS, a multi-string TXT value (stored joined) and a wildcard, whose
+   ownership record is `reg-a.wildcard._edns-probe-e2e`.
+5. `kubectl rollout restart deploy/external-dns`: the old webhook logs
+   `shutting down`, and the logs must show no record changes afterwards.
+6. Delete all three `DNSEndpoint` resources: every test record is removed.
 
 Apply a manifest with
 `sed "s/\${ZONE}/$ZONE/g" test/e2e/<file> | kubectl apply -n external-dns -f -`,
