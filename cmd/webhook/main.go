@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 s0undy
 
 // Command webhook is an ExternalDNS webhook provider for HostUp DNS.

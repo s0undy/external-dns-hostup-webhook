@@ -5,8 +5,8 @@
 The webhook follows the structure and behaviour of
 [external-dns-hetzner-webhook][hetzner], minus what HostUp cannot support
 (Hetzner labels and the zone-file bulk mode). It is written from scratch and
-licensed GPL-3.0. It is sized for a few zones with a few hundred records:
-1-3 zones and 100-300 records were the design target.
+licensed GPL-3.0-or-later. It is sized for a few zones with a few hundred
+records: 1-3 zones and 100-300 records were the design target.
 
 [hetzner]: https://github.com/mconfalonieri/external-dns-hetzner-webhook
 

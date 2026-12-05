@@ -87,4 +87,4 @@ read `HOSTUP_API_KEY` from the environment (for example from a gitignored
 
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE).
+GPL-3.0-or-later, see [LICENSE](LICENSE).
