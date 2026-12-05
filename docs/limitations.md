@@ -1,0 +1,93 @@
+# Limitations
+
+HostUp's API differs from what ExternalDNS expects in a few ways. This page
+explains how the webhook deals with each. The observed API behaviour behind
+it is recorded in [HostUp API notes](hostup-api-notes.md).
+
+## Record types
+
+The webhook manages **A, AAAA, CNAME, MX, NS, SRV and TXT** records. Other
+records in a zone (CAA, TLSA, ALIAS outside the apex, the SOA and the apex
+NS records) are left alone and counted in `skipped_records`. A change of any
+other type fails.
+
+## SRV record names
+
+HostUp refuses an SRV record whose name has a third label starting with an
+underscore, such as `_sip._tcp._internal.example.com`. Names like
+`_sip._tcp.example.com` and `_sip._tcp.host.example.com` work.
+
+## CNAME at the zone apex
+
+HostUp refuses a CNAME at the apex. An apex CNAME from ExternalDNS (for
+example for a load balancer hostname) is stored as an **ALIAS** record, and
+an apex ALIAS is reported back to ExternalDNS as a CNAME.
+
+## One record per value
+
+HostUp stores each value as its own record. The webhook groups records with
+the same name and type into one ExternalDNS endpoint and turns updates into
+the smallest set of calls: a changed value is rewritten in place, removed
+values are deleted, new ones created.
+
+If the records of one name and type have different TTLs (for example after a
+manual edit), the lowest TTL is reported, and the next update of that name
+sets the same TTL on all of them.
+
+Deleting an endpoint deletes every record of that name and type, including
+values added by hand.
+
+## TTL
+
+HostUp accepts TTLs from 60 to 86400 seconds. Values outside that range are
+clamped. New records without a TTL get HostUp's default of 3600 seconds;
+updated records without a TTL keep their current one.
+
+## TXT values
+
+HostUp removes surrounding quotes (`"abc"` is stored as `abc`) and refuses
+values that contain a double quote. A change with such a value fails.
+
+## Errors
+
+If HostUp refuses a change, the whole `ApplyChanges` call fails and
+ExternalDNS retries on its next loop. Changes before the refused one stay
+applied; all changes are converted and checked before the first API call,
+so a change that cannot be converted applies nothing.
+
+ExternalDNS also gives up on a webhook call after its read plus write
+timeout; see [Deployment](deployment.md#notes) for the setting that leaves
+room for larger batches. A call that times out stops after the change in
+progress, and the next loop carries on from there.
+
+## Request budget
+
+HostUp allows **300 requests per 5 minutes per API key**. Over that, it
+answers with a generic `500 internal_error` and the key is blocked until
+the window ends.
+
+The webhook counts its requests in a sliding 5-minute window and refuses a
+request locally when the budget is used up; ExternalDNS then retries on its
+next loop. The count restarts when the process restarts, while HostUp's
+window carries on.
+
+In normal operation a sync costs one request for the zone list (or none,
+with `ZONE_CACHE_TTL`) plus one per zone; records read by a sync are reused
+when changes are applied. Each created, updated or deleted record costs one
+request, so a first sync of a few hundred records (plus their TXT ownership
+records) can take several windows.
+
+## 200 records per zone
+
+HostUp publishes at most 200 customer records per zone (SOA and NS not
+counted). ExternalDNS adds a TXT ownership record per managed name and
+type, so a zone with more than about 100 managed records goes over the
+limit. The webhook logs a warning and exports `zone_records` and
+`zone_record_limit` so you can alert on it.
+
+## Not supported
+
+- Hetzner-style labels: HostUp records have no labels or comments.
+- A bulk mode: HostUp's bulk DNS endpoint is asynchronous and per domain,
+  and does not fit ExternalDNS's model.
+- HostUp's CDN proxying (`proxied`) is not managed.

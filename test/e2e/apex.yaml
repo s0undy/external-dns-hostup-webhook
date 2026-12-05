@@ -1,0 +1,11 @@
+# A CNAME at the zone apex, stored by HostUp as ALIAS.
+apiVersion: externaldns.k8s.io/v1alpha1
+kind: DNSEndpoint
+metadata:
+  name: e2e-apex
+spec:
+  endpoints:
+    - dnsName: ${ZONE}
+      recordType: CNAME
+      recordTTL: 300
+      targets: [lb.example.net]

@@ -1,0 +1,31 @@
+name: Docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "mkdocs.yaml"
+      - ".forgejo/workflows/docs.yml"
+  pull_request:
+    paths:
+      - "docs/**"
+      - "mkdocs.yaml"
+      - ".forgejo/workflows/docs.yml"
+
+jobs:
+  build:
+    runs-on: docker
+    container:
+      image: node:24-trixie
+    steps:
+      - name: Checkout
+        uses: https://code.forgejo.org/actions/checkout@v7
+      - name: Install MkDocs
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-venv
+          python3 -m venv /tmp/mkdocs
+          /tmp/mkdocs/bin/pip install mkdocs-material mkdocs-macros-plugin
+      - name: Build
+        run: /tmp/mkdocs/bin/mkdocs build --strict

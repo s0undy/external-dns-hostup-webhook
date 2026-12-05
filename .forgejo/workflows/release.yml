@@ -1,0 +1,47 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  release:
+    # Builds multi-arch images, so it needs a Docker daemon.
+    runs-on: dind
+    env:
+      REGISTRY_HOST: git.josefssonit.se
+      REGISTRY: git.josefssonit.se/s0undy
+      IMAGE_NAME: external-dns-hostup-webhook
+      SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+    steps:
+      - name: Checkout
+        uses: https://code.forgejo.org/actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Fetch tags
+        run: git fetch --force --tags
+      - name: Set up Go
+        uses: https://github.com/actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Set up QEMU
+        uses: https://github.com/docker/setup-qemu-action@v4
+        with:
+          platforms: linux/amd64,linux/arm64
+      - name: Set up Docker Buildx
+        uses: https://github.com/docker/setup-buildx-action@v4
+      - name: Log in to the registry
+        uses: https://github.com/docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY_HOST }}
+          username: ${{ github.actor }}
+          # A Forgejo access token with write:package and write:repository.
+          password: ${{ secrets.RELEASE_TOKEN }}
+      - name: Release with GoReleaser
+        uses: https://github.com/goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITEA_TOKEN: ${{ secrets.RELEASE_TOKEN }}

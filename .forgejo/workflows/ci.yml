@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: docker
+    # Pinned so git, make and gcc (for -race) do not depend on the
+    # runner's default image.
+    container:
+      image: node:24-trixie
+    steps:
+      - name: Checkout
+        uses: https://code.forgejo.org/actions/checkout@v7
+      - name: Set up Go
+        uses: https://github.com/actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Static analysis
+        run: make static-analysis
+      - name: Unit tests
+        run: make unit-test
+      - name: License check
+        run: make license-check
+      - name: Build
+        run: make build

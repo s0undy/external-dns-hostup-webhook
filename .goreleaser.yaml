@@ -1,0 +1,69 @@
+version: 2
+project_name: external-dns-hostup-webhook
+
+before:
+  hooks:
+    - scripts/release_precheck.sh
+
+builds:
+  - main: ./cmd/webhook
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -X 'main.Version={{.Version}}'
+      - -X 'main.Gitsha={{.ShortCommit}}'
+
+archives:
+  - formats: ["tar.gz"]
+    name_template: >-
+      {{ .ProjectName }}_
+      {{- title .Os }}_
+      {{- if eq .Arch "amd64" }}x86_64
+      {{- else }}{{ .Arch }}{{ end }}
+
+dockers_v2:
+  - images:
+      - "{{ .Env.REGISTRY }}/{{ .Env.IMAGE_NAME }}"
+    platforms:
+      - linux/amd64
+      - linux/arm64
+    tags:
+      - "{{ .Tag }}"
+      - "latest"
+    labels:
+      "org.opencontainers.image.title": "{{ .ProjectName }}"
+      "org.opencontainers.image.description": >-
+        HostUp DNS webhook for external-dns
+      "org.opencontainers.image.url": "{{ .Env.SOURCE_URL }}"
+      "org.opencontainers.image.source": "{{ .Env.SOURCE_URL }}"
+      "org.opencontainers.image.version": "{{ .Version }}"
+      "org.opencontainers.image.created": >-
+        {{ time "2006-01-02T15:04:05Z07:00" }}
+      "org.opencontainers.image.revision": "{{ .FullCommit }}"
+      "org.opencontainers.image.licenses": "GPL-3.0-only"
+
+checksum:
+  name_template: "{{ .ProjectName }}_{{ .Version }}_checksums.txt"
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+# Releases go to Forgejo, which speaks the Gitea API. The token comes from
+# GITEA_TOKEN.
+force_token: gitea
+gitea_urls:
+  api: https://git.josefssonit.se/api/v1
+  download: https://git.josefssonit.se
+
+changelog:
+  use: git
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"

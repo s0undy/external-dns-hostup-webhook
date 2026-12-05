@@ -1,0 +1,25 @@
+# ExternalDNS chart 1.24.0 values for the end-to-end test. ${ZONE} is
+# replaced with the test zone before use.
+provider:
+  name: webhook
+  webhook:
+    image:
+      repository: edns-hostup
+      tag: e2e
+      pullPolicy: Never
+    env:
+      - name: HOSTUP_API_KEY
+        valueFrom:
+          secretKeyRef:
+            name: hostup-credentials
+            key: api-key
+      - name: DOMAIN_FILTER
+        value: ${ZONE}
+
+sources: [crd]
+policy: sync
+domainFilters: [${ZONE}]
+txtOwnerId: edns-e2e
+txtPrefix: "reg-%{record_type}."
+managedRecordTypes: [A, AAAA, CNAME, MX, SRV, NS, TXT]
+interval: 20s

@@ -1,0 +1,28 @@
+# The same DNSEndpoint after an update: a value replaced and the TTL
+# changed, a CNAME target changed, the TXT record removed.
+apiVersion: externaldns.k8s.io/v1alpha1
+kind: DNSEndpoint
+metadata:
+  name: e2e
+spec:
+  endpoints:
+    - dnsName: a._edns-probe-e2e.${ZONE}
+      recordType: A
+      recordTTL: 600
+      targets: [192.0.2.11, 192.0.2.12]
+    - dnsName: c._edns-probe-e2e.${ZONE}
+      recordType: CNAME
+      recordTTL: 300
+      targets: [other.example.com]
+    - dnsName: mx._edns-probe-e2e.${ZONE}
+      recordType: MX
+      recordTTL: 300
+      targets: ["10 dns1.hostup.se", "20 dns2.hostup.se"]
+    - dnsName: _edns-probe-e2e-sip._tcp.${ZONE}
+      recordType: SRV
+      recordTTL: 300
+      targets: ["1 2 5060 sip.example.com."]
+    - dnsName: ns._edns-probe-e2e.${ZONE}
+      recordType: NS
+      recordTTL: 300
+      targets: [ns1.example.net]

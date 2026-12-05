@@ -1,0 +1,118 @@
+# HostUp API notes
+
+Observed behaviour of the HostUp API v2, probed on 2026-12-05 against a
+real zone with the scripts in `scripts/api-probe/`. Where this differs from
+the [published docs](https://developer.hostup.se/endpoints/domain-services/),
+the observed behaviour wins and is what the webhook implements.
+
+## Zones
+
+- `GET /dns-zones` returns `{data, hasMore, nextCursor}`. Zone objects have
+  `id`, `name`, `status`, `kind`, `isDnsOnly`. `recordCount` is **not**
+  returned, although the docs list it.
+- A fresh zone's record list holds only the SOA. No apex NS records were
+  returned, although the docs say they are.
+
+## Record names
+
+- Responses always use the full name without a trailing dot
+  (`www.example.com`, apex `example.com`).
+- Requests accept a relative name (`www`, `@`), a full name
+  (`www.example.com`, the zone suffix is removed) and a trailing dot
+  (`www.`). The webhook sends relative names.
+- IDN: Unicode (`ö.x`) and punycode (`xn--nda.x`) are both accepted on
+  write; responses always use **Unicode**. The webhook converts names to
+  punycode on read.
+
+## Record values
+
+- A: `value` is the address, on write and read.
+- CNAME, NS: `value` is the host. A trailing dot is stripped on write;
+  reads have no trailing dot.
+- MX: `value` is the host, `priority` is required. Reads return the same
+  two fields.
+- SRV: write `value` (target), `priority`, `weight` and `port`. Reads
+  return `priority` and `value` = `"weight port target"`; `weight` and
+  `port` are null.
+- TXT: `value` is the text, see below.
+
+TXT details:
+
+- One pair of surrounding quotes is removed: `"abc"` is stored as `abc`.
+- Several quoted strings are joined: `"one" "two"` is stored as `onetwo`.
+- A value with an embedded `"` is refused with a generic 400.
+- Backslashes, `;` and spaces are kept as sent.
+- Values over 255 characters are accepted and read back in one piece.
+
+ExternalDNS ownership TXT records parse without quotes
+(`endpoint.NewLabelsFromStringPlain` trims them), so unquoted reads are fine.
+
+## Record sets
+
+- One record per value. Several records with the same name and type may
+  have **different TTLs**.
+- Creating a record identical in type, name and value returns the existing
+  record with 201 (same ID).
+- Creating a second A, AAAA or MX at a name returns 201 with a `warnings`
+  entry (`same_name_address_records`, `same_name_mx_records`).
+
+## SRV names
+
+An SRV name whose third label starts with an underscore is refused with a
+generic 400 (`_sip._tcp._x`), while `_sip._tcp`, `_sip._tcp.x` and
+`_x._tcp` are accepted.
+
+## Apex
+
+- CNAME at the apex: always `409 dns_conflict`, even when only the SOA
+  exists.
+- ALIAS at the apex: accepted; several ALIAS values are accepted; an A
+  record can coexist with ALIAS records.
+- ALIAS is also accepted on non-apex names.
+
+## Updates and deletes
+
+- `PUT` replaces the record. Changing TTL, value, priority, weight or port
+  in place keeps the ID.
+- `PUT` that makes the record equal to another one (type, name, value)
+  deletes the edited record and returns the other record with **its** ID;
+  a later `PUT` on the old ID answers `404 dns_record_not_found`.
+- `DELETE` on an unknown record ID answers 204.
+
+## Errors
+
+All errors seen were `application/problem+json`:
+
+```json
+{
+  "type": "https://developer.hostup.se/errors/dns_zone_not_found",
+  "title": "DNS zone not found",
+  "status": 404,
+  "detail": "The requested DNS zone could not be found.",
+  "instance": "/api/v2/dns-zones/zone_doesnotexist/records",
+  "code": "dns_zone_not_found",
+  "requestId": "aafcbb3d-fb75-40f5-8522-450c575c2529",
+  "timestamp": "2026-12-05T14:21:27.710Z"
+}
+```
+
+| Case                        | Status | `code`                 | `errors[]`  |
+| --------------------------- | ------ | ---------------------- | ----------- |
+| TTL 30                      | 400    | `invalid_request`      | `/ttl`      |
+| MX without priority         | 400    | `invalid_request`      | `/priority` |
+| TXT with embedded `"`       | 400    | `invalid_request`      | none        |
+| CNAME next to an A, or apex | 409    | `dns_conflict`         | none        |
+| Unknown zone                | 404    | `dns_zone_not_found`   | none        |
+| Unknown record on `PUT`     | 404    | `dns_record_not_found` | none        |
+| Key budget used up          | 500    | `internal_error`       | none        |
+
+## Rate limits
+
+- The key budget is 300 requests per 5 minutes. When it is used up, the API
+  answers **`500 internal_error`** (detail: "An unexpected error occurred
+  while loading DNS zones.") with **no `Retry-After`**. It cannot be told
+  apart from a real server error.
+- `X-RateLimit-Limit: 300`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`
+  (ISO 8601) are sent on every response, but they track a per-IP rolling
+  limit, not the key budget: `Remaining` stayed above 140 while the key
+  budget ran out. The webhook does not use them.

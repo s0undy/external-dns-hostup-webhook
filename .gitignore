@@ -1,0 +1,21 @@
+# Local secrets
+mise.local.toml
+.env
+
+# Test artifacts
+*.test
+*.out
+*.coverprofile
+
+# Build output
+build/
+dist/
+site/
+
+# Go workspace
+go.work
+go.work.sum
+
+# Editors
+.vscode/
+.idea/

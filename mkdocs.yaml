@@ -1,0 +1,35 @@
+site_name: External DNS HostUp Webhook
+repo_url: https://git.josefssonit.se/s0undy/external-dns-hostup-webhook
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.expand
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Requirements: requirements.md
+      - Deployment: deployment.md
+      - Limitations: limitations.md
+  - Configuration:
+      - Environment variables: environment-variables.md
+  - Beyond basic usage:
+      - Endpoints: endpoints.md
+      - Metrics: metrics.md
+  - Development:
+      - Development plan: PLAN.md
+      - HostUp API notes: hostup-api-notes.md
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences
+
+extra:
+  image_tag: !ENV [CURRENT_VERSION, "latest"]
+
+plugins:
+  - search
+  - macros
