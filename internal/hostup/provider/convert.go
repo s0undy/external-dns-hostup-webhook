@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 
 	"git.josefssonit.se/s0undy/external-dns-hostup-webhook/internal/hostup/api"
@@ -36,6 +37,12 @@ var supportedTypes = map[string]bool{
 	endpoint.RecordTypeTXT:   true,
 	endpoint.RecordTypeTLSA:  true,
 }
+
+var (
+	// txtStrings matches a TXT value made of quoted strings only.
+	txtStrings = regexp.MustCompile(`^"[^"]*"(?:\s*"[^"]*")*$`)
+	txtString  = regexp.MustCompile(`"([^"]*)"`)
+)
 
 // toASCII converts the non-ASCII labels of a name to punycode. HostUp
 // answers with Unicode names; ExternalDNS works with punycode.
@@ -211,10 +218,13 @@ func adjustTarget(typ, target string) string {
 			return t.String()
 		}
 	case endpoint.RecordTypeTXT:
-		// HostUp stores "abc" as abc.
-		if len(target) >= 2 && strings.HasPrefix(target, `"`) &&
-			strings.HasSuffix(target, `"`) {
-			return target[1 : len(target)-1]
+		// HostUp stores "abc" as abc and "a b" "c" as a bc.
+		if txtStrings.MatchString(target) {
+			var b strings.Builder
+			for _, m := range txtString.FindAllStringSubmatch(target, -1) {
+				b.WriteString(m[1])
+			}
+			return b.String()
 		}
 	}
 	return target

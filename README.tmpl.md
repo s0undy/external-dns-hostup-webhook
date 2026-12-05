@@ -53,6 +53,7 @@ txtOwnerId: my-cluster
 txtPrefix: "reg-%{record_type}."
 extraArgs:
   - --webhook-provider-write-timeout=55s
+  - --txt-wildcard-replacement=wildcard
 ```
 
 ```shell

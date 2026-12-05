@@ -345,6 +345,11 @@ func recordInput(
 		Value: t,
 		TTL:   ttl,
 	}
+	if badWildcard(ep.DNSName) {
+		return in, fmt.Errorf("name %q: HostUp accepts \"*\" only as "+
+			"the whole first label; for TXT registry records set "+
+			"--txt-wildcard-replacement", ep.DNSName)
+	}
 	switch ep.RecordType {
 	case endpoint.RecordTypeMX:
 		f := strings.Fields(t)
@@ -384,6 +389,17 @@ func recordInput(
 		}
 	}
 	return in, nil
+}
+
+// badWildcard reports whether name has a "*" anywhere but as its whole
+// first label, which HostUp refuses.
+func badWildcard(name string) bool {
+	for i, l := range strings.Split(name, ".") {
+		if strings.Contains(l, "*") && (i > 0 || l != "*") {
+			return true
+		}
+	}
+	return false
 }
 
 // parseUint16 parses a number in 0..65535.

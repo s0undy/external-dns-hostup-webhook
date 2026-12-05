@@ -51,6 +51,7 @@ txtOwnerId: my-cluster
 txtPrefix: "reg-%{record_type}."
 extraArgs:
   - --webhook-provider-write-timeout=55s
+  - --txt-wildcard-replacement=wildcard
 ```
 
 The chart's default webhook probes use `/healthz` on port 8080, which the
@@ -113,6 +114,7 @@ spec:
     txtPrefix: "reg-%{record_type}."
     extraArgs:
       - --webhook-provider-write-timeout=55s
+      - --txt-wildcard-replacement=wildcard
 ```
 
 Keep the `hostup-credentials` secret out of Git in plain text, for example
@@ -127,6 +129,10 @@ with SOPS and Flux's decryption, or create it by hand as shown above.
   run into ExternalDNS
   [issue 6125](https://github.com/kubernetes-sigs/external-dns/issues/6125)
   for apex records.
+- **`--txt-wildcard-replacement=wildcard`** names the TXT ownership record
+  of `*.example.com` `reg-a.wildcard.example.com`: HostUp refuses a `*`
+  anywhere but as the first label. See
+  [Limitations](limitations.md#wildcards).
 - **Record types:** ExternalDNS manages A, AAAA and CNAME by default. To
   manage MX, SRV, NS, TXT or TLSA records too (for example from
   `DNSEndpoint` resources), list them in `managedRecordTypes`:

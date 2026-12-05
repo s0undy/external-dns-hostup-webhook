@@ -104,9 +104,15 @@ func TestRecordsToEndpoints(t *testing.T) {
 		},
 		{Type: "A", Name: "ö.a.se", Value: "192.0.2.3", TTL: 300},
 		{Type: "A", Name: "UPPER.a.se", Value: "192.0.2.4", TTL: 300},
+		{Type: "A", Name: "*.a.se", Value: "192.0.2.5", TTL: 300},
+		{
+			Type: "CNAME", Name: "idn.a.se", Value: "ö.example.com",
+			TTL: 300,
+		},
 	}
 	eps, skipped := recordsToEndpoints("a.se", recs)
 	want := []string{
+		"*.a.se A 300 192.0.2.5",
 		"_443._tcp.a.se TLSA 300 3 1 1 " + sha256,
 		"_dmarc.a.se TXT 300 v=DMARC1; p=none",
 		"_sip._tcp.a.se SRV 300 10 5 5060 sip.a.se",
@@ -115,6 +121,7 @@ func TestRecordsToEndpoints(t *testing.T) {
 		"a.se CNAME 300 lb.example.net",
 		"a.se MX 300 10 mx1.a.se;20 mx2.a.se",
 		"c.a.se CNAME 300 target.example.com",
+		"idn.a.se CNAME 300 xn--nda.example.com",
 		"sub.a.se CNAME 300 lb.example.net alias=true",
 		"sub.a.se NS 300 ns1.example.net",
 		"upper.a.se A 300 192.0.2.4",
@@ -146,6 +153,8 @@ func TestAdjustEndpoints(t *testing.T) {
 			"1 2 3 sip.a.se."),
 		endpoint.NewEndpointWithTTL("t.a.se", "TXT", 300,
 			`"heritage=external-dns"`, `plain`, `"`),
+		endpoint.NewEndpointWithTTL("m.a.se", "TXT", 300,
+			`"one" "two"`, `"a b"  "c"`, `"x""y"`, `"p" q "r"`),
 		endpoint.NewEndpointWithTTL("ö.a.se", "A", 300, "192.0.2.1"),
 		endpoint.NewEndpointWithTTL("_443._tcp.a.se", "TLSA", 300,
 			"3 1 1 "+strings.ToUpper(sha256[:32])+" "+sha256[32:],
@@ -160,6 +169,7 @@ func TestAdjustEndpoints(t *testing.T) {
 		"_s._tcp.a.se SRV 300 1 2 3 sip.a.se",
 		"a.se MX 300 10 mx.a.se",
 		"c.a.se CNAME 300 Target.xn--nda.example",
+		`m.a.se TXT 300 "p" q "r";a bc;onetwo;xy`,
 		"ns.a.se NS 300 ns1.x.net",
 		`t.a.se TXT 300 ";heritage=external-dns;plain`,
 		"www.a.se A 60 192.0.2.1",

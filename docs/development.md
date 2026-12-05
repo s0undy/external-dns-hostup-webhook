@@ -50,10 +50,10 @@ lower-case data, ALIAS as CNAME, with the `alias` property outside the
 apex), and records the webhook does not manage are skipped.
 
 **Adjusting.** `AdjustEndpoints` brings desired endpoints into the same
-form: punycode names, no trailing dots, unquoted TXT values, canonical
-TLSA values, the `alias` property only where `Records` reports it, and
-clamped TTLs, so the plan only contains real differences. Whether a name
-is a zone apex comes from the zones `Records` read just before.
+form: punycode names, no trailing dots, unquoted and joined TXT values,
+canonical TLSA values, the `alias` property only where `Records` reports
+it, and clamped TTLs, so the plan only contains real differences. Whether
+a name is a zone apex comes from the zones `Records` read just before.
 
 **Writing.** `ApplyChanges` reuses the records read by `Records` if they
 are less than 30 seconds old (ExternalDNS calls it right after), and

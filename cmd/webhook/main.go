@@ -5,6 +5,7 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -26,13 +27,24 @@ var (
 )
 
 func main() {
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	if err := run(sig); err != nil {
+		slog.Error("webhook stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+// run starts both sockets and blocks until a signal arrives on sig or the
+// metrics socket fails. The probes report unready once it returns.
+func run(sig <-chan os.Signal) error {
 	sockets, err := server.NewSocketOptions()
 	if err != nil {
-		fatal("cannot read socket options", err)
+		return fmt.Errorf("cannot read socket options: %w", err)
 	}
 	cfg, err := hostup.NewConfiguration()
 	if err != nil {
-		fatal("cannot read provider configuration", err)
+		return fmt.Errorf("cannot read provider configuration: %w", err)
 	}
 	setupLogging(cfg.Debug)
 	slog.Info("starting HostUp webhook", "version", Version,
@@ -46,24 +58,29 @@ func main() {
 		api.WithObserver(m),
 		api.WithUserAgent("external-dns-hostup-webhook/"+Version))
 	if err != nil {
-		fatal("cannot create HostUp client", err)
+		return fmt.Errorf("cannot create HostUp client: %w", err)
 	}
 	m.RegisterBudget(client.Budget())
 	p := provider.New(cfg, client, m)
 
 	status := &server.Status{}
 	status.SetHealthy(true)
+	defer func() {
+		status.SetHealthy(false)
+		status.SetReady(false)
+	}()
 	slog.Info("starting metrics socket", "address",
 		sockets.MetricsAddress())
+	failed := make(chan error, 1)
 	go func() {
-		err := server.NewMetricsSocket(status, m.Registry()).
+		failed <- server.NewMetricsSocket(status, m.Registry()).
 			Serve(*sockets, nil)
-		fatal("metrics socket stopped", err)
 	}()
 
 	slog.Info("starting webhook socket", "address",
 		sockets.WebhookAddress())
 	started := make(chan struct{})
+	// StartHTTPApi exits the process itself if it cannot listen.
 	go webhookapi.StartHTTPApi(webhookapi.ServerOptions{
 		Provider:     p,
 		StartedChan:  started,
@@ -71,10 +88,20 @@ func main() {
 		ReadTimeout:  sockets.ReadTimeoutDuration(),
 		WriteTimeout: sockets.WriteTimeoutDuration(),
 	})
-	<-started
-	status.SetReady(true)
+	select {
+	case <-started:
+		status.SetReady(true)
+	case err := <-failed:
+		return fmt.Errorf("metrics socket stopped: %w", err)
+	}
 
-	waitForSignal(status)
+	select {
+	case s := <-sig:
+		slog.Info("shutting down", "signal", s.String())
+		return nil
+	case err := <-failed:
+		return fmt.Errorf("metrics socket stopped: %w", err)
+	}
 }
 
 func setupLogging(debug bool) {
@@ -84,20 +111,4 @@ func setupLogging(debug bool) {
 	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr,
 		&slog.HandlerOptions{Level: level})))
-}
-
-// waitForSignal blocks until SIGINT or SIGTERM and then clears the health
-// flags.
-func waitForSignal(status *server.Status) {
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
-	s := <-sig
-	slog.Info("shutting down", "signal", s.String())
-	status.SetHealthy(false)
-	status.SetReady(false)
-}
-
-func fatal(msg string, err error) {
-	slog.Error(msg, "error", err)
-	os.Exit(1)
 }

@@ -445,6 +445,20 @@ func TestApplyChangesRejects(t *testing.T) {
 			"double quotes",
 		},
 		{
+			"TXT strings with quote",
+			ep("t.a.se", "TXT", 300, `"p" q "r"`), "double quotes",
+		},
+		{
+			"wildcard in a label",
+			ep("a-*.a.se", "TXT", 300, "heritage=external-dns"),
+			"--txt-wildcard-replacement",
+		},
+		{
+			"wildcard below the first label",
+			ep("reg-a.*.a.se", "TXT", 300, "heritage=external-dns"),
+			"--txt-wildcard-replacement",
+		},
+		{
 			"bad TLSA", ep("_443._tcp.a.se", "TLSA", 300, "3 1 1 ab"),
 			"64 hex characters",
 		},
@@ -673,6 +687,9 @@ func TestRoundTrip(t *testing.T) {
 		ep("a.se", "MX", 300, "10 mx1.a.se", "20 mx2.a.se."),
 		ep("_sip._tcp.a.se", "SRV", 300, "1 2 5060 sip.a.se."),
 		ep("t.a.se", "TXT", 300, `"heritage=external-dns,x=y"`),
+		ep("m.a.se", "TXT", 300, `"v=DKIM1; p=abc" "def"`),
+		ep("*.a.se", "A", 300, "192.0.2.9"),
+		ep("idn.a.se", "CNAME", 300, "ö.example.com."),
 		ep("sub.a.se", "NS", 300, "ns1.example.net."),
 		ep("ö.a.se", "AAAA", 300, "2001:db8::1"),
 		ep("_443._tcp.a.se", "TLSA", 300,
@@ -689,10 +706,14 @@ func TestRoundTrip(t *testing.T) {
 		&plan.Changes{Create: adjusted}); err != nil {
 		t.Fatal(err)
 	}
-	// The fake stores names as given; HostUp answers in Unicode.
+	// The fake stores names and values as given; HostUp answers in
+	// Unicode.
 	for i, r := range c.records["za"] {
 		if r.Name == "xn--nda.a.se" {
 			c.records["za"][i].Name = "ö.a.se"
+		}
+		if r.Value == "xn--nda.example.com" {
+			c.records["za"][i].Value = "ö.example.com"
 		}
 	}
 	got, err := p.Records(context.Background())

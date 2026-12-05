@@ -36,8 +36,13 @@ Base URL `https://cloud.hostup.se/api/v2`, authenticated with
   (`www.example.com`, the zone suffix is removed) and a trailing dot
   (`www.`). The webhook sends relative names.
 - IDN: Unicode (`ö.x`) and punycode (`xn--nda.x`) are both accepted on
-  write; responses always use **Unicode**. The webhook converts names to
-  punycode on read.
+  write; responses always use **Unicode**. The same holds for host
+  targets (a CNAME to `xn--nda.example.com` reads back as
+  `ö.example.com`). The webhook converts names and targets to punycode on
+  read.
+- Wildcards: `*` as the whole first label (`*.x`) is accepted and read
+  back unchanged. A `*` anywhere else is refused with a generic 400: in a
+  label (`a-*.x`) or as a later label (`reg-a.*.x`).
 
 ## Record values
 
@@ -61,7 +66,10 @@ Base URL `https://cloud.hostup.se/api/v2`, authenticated with
 TXT details:
 
 - One pair of surrounding quotes is removed: `"abc"` is stored as `abc`.
-- Several quoted strings are joined: `"one" "two"` is stored as `onetwo`.
+- Several quoted strings are joined: `"one" "two"` is stored as `onetwo`,
+  and so are `"one""two"`. Spaces inside the strings are kept, those
+  between them dropped: `"one two"   "three"` is stored as
+  `one twothree`.
 - A value with an embedded `"` is refused with a generic 400.
 - Backslashes, `;` and spaces are kept as sent.
 - Values over 255 characters are accepted and read back in one piece.
@@ -131,6 +139,7 @@ All errors seen were `application/problem+json`:
 | CNAME next to an A, or apex | 409    | `dns_conflict`         | none        |
 | CNAME and ALIAS at one name | 409    | `dns_conflict`         | none        |
 | Invalid TLSA or bare CAA    | 400    | `invalid_request`      | none        |
+| `*` not the first label     | 400    | `invalid_request`      | none        |
 | Unknown zone                | 404    | `dns_zone_not_found`   | none        |
 | Unknown record on `PUT`     | 404    | `dns_record_not_found` | none        |
 | Key budget used up          | 500    | `internal_error`       | none        |

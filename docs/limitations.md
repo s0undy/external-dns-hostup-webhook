@@ -59,8 +59,21 @@ updated records without a TTL keep their current one.
 
 ## TXT values
 
-HostUp removes surrounding quotes (`"abc"` is stored as `abc`) and refuses
-values that contain a double quote. A change with such a value fails.
+HostUp removes surrounding quotes (`"abc"` is stored as `abc`) and joins
+several quoted strings into one (`"v=DKIM1; p=abc" "def"` is stored as
+`v=DKIM1; p=abcdef`). The webhook joins them the same way before
+planning. HostUp refuses values with any other double quote, such as
+`say "hi"`, so a change with such a value fails.
+
+## Wildcards
+
+Wildcard records such as `*.example.com` work. HostUp accepts `*` only as
+the whole first label, though, and ExternalDNS's TXT ownership record for
+a wildcard name puts it elsewhere (`reg-a.*.example.com`, or
+`a-*.example.com` without a prefix). Set ExternalDNS's
+`--txt-wildcard-replacement` to a label that is not otherwise used, as in
+the [deployment](deployment.md) examples. Without it, a change for a
+wildcard name fails.
 
 ## Errors
 
