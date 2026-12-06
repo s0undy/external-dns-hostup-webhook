@@ -12,12 +12,17 @@ on:
       - "docs/**"
       - "mkdocs.yaml"
       - ".forgejo/workflows/docs.yml"
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: docker
     container:
       image: node:24-trixie
+    env:
+      GIT_PAGES_CLI_VERSION: v1.13.2
+      GIT_PAGES_CLI_SHA256: >-
+        549b131635da3eb10c1779ffbfb2a6c473d7b4c0309a424a696bc3136fb220f3
     steps:
       - name: Checkout
         uses: https://code.forgejo.org/actions/checkout@v7
@@ -29,3 +34,19 @@ jobs:
           /tmp/mkdocs/bin/pip install mkdocs-material mkdocs-macros-plugin
       - name: Build
         run: /tmp/mkdocs/bin/mkdocs build --strict
+      # The CLI binary, not the git-pages Docker action: the runner's
+      # Kubernetes backend has no Docker daemon. git-pages accepts the
+      # automatic token because it has push access to this repository.
+      - name: Publish
+        if: github.event_name != 'pull_request'
+        env:
+          GIT_PAGES_TOKEN: ${{ github.token }}
+        run: |
+          base=https://codeberg.org/git-pages/git-pages-cli/releases/download
+          curl -fsSLo /tmp/git-pages-cli \
+            "$base/$GIT_PAGES_CLI_VERSION/git-pages-cli.linux-amd64"
+          echo "$GIT_PAGES_CLI_SHA256  /tmp/git-pages-cli" | sha256sum -c
+          chmod +x /tmp/git-pages-cli
+          /tmp/git-pages-cli \
+            https://pages.josefssonit.se/external-dns-hostup-webhook/ \
+            --upload-dir site --comment "$GITHUB_SHA"

@@ -7,8 +7,9 @@
 records in step with Kubernetes resources. This webhook lets it manage
 [HostUp](https://hostup.se) DNS zones.
 
-The full documentation is in [docs/](docs/index.md); it can be built with
-`mkdocs build`.
+The full documentation is published at
+<https://pages.josefssonit.se/external-dns-hostup-webhook/>. Its source is in
+[docs/](docs/index.md) and builds with `mkdocs build`.
 
 ## Quickstart
 

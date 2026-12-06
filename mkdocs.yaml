@@ -1,4 +1,5 @@
 site_name: External DNS HostUp Webhook
+site_url: https://pages.josefssonit.se/external-dns-hostup-webhook/
 repo_url: https://git.josefssonit.se/s0undy/external-dns-hostup-webhook
 
 theme:
