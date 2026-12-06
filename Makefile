@@ -53,7 +53,7 @@ vet: ## Run go vet against code.
 
 .PHONY: lint
 lint: ## Run golangci-lint against code.
-	go run $(GO_LINT) run --timeout 2m
+	go run $(GO_LINT) run --timeout 10m
 
 .PHONY: static-analysis
 static-analysis: lint vet ## Run static analysis against code.
@@ -87,18 +87,22 @@ all: unit-test build ## Run the unit tests and build the binary
 
 ##@ Docker
 
+# Multi-platform builds need a docker-container builder or the containerd
+# image store. For one local image: PLATFORMS=linux/amd64 BUILD_FLAGS=--load
+PLATFORMS ?= linux/amd64,linux/arm64
+
 .PHONY: docker-build
-docker-build: build-amd64 ## Build the amd64 image
+docker-build: build-arm64 build-amd64 ## Build images for PLATFORMS
 	docker buildx build \
-		--platform linux/amd64 \
+		--platform $(PLATFORMS) $(BUILD_FLAGS) \
 		-t $(IMAGE) \
 		-f localbuild.Dockerfile \
 		.
 
 .PHONY: docker-all
-docker-all: build-amd64 ## Build and push the amd64 image
+docker-all: build-arm64 build-amd64 ## Build and push images for PLATFORMS
 	docker buildx build \
-		--platform linux/amd64 \
+		--platform $(PLATFORMS) $(BUILD_FLAGS) \
 		-t $(IMAGE) \
 		-f localbuild.Dockerfile \
 		--push .

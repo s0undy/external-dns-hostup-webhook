@@ -3,6 +3,9 @@ name: Docs
 on:
   push:
     branches: [main]
+    # A release republishes the site with its tag in the examples. Forgejo
+    # does not apply paths to tag pushes.
+    tags: ["v*"]
     paths:
       - "docs/**"
       - "mkdocs.yaml"
@@ -26,6 +29,9 @@ jobs:
     steps:
       - name: Checkout
         uses: https://code.forgejo.org/actions/checkout@v7
+        with:
+          # The examples' image tag is the latest release tag.
+          fetch-depth: 0
       - name: Install MkDocs
         run: |
           apt-get update
@@ -33,7 +39,11 @@ jobs:
           python3 -m venv /tmp/mkdocs
           /tmp/mkdocs/bin/pip install mkdocs-material mkdocs-macros-plugin
       - name: Build
-        run: /tmp/mkdocs/bin/mkdocs build --strict
+        run: |
+          CURRENT_VERSION=$(git describe --tags --abbrev=0 --match 'v*')
+          export CURRENT_VERSION
+          echo "Image tag in the examples: $CURRENT_VERSION"
+          /tmp/mkdocs/bin/mkdocs build --strict
       # The CLI binary, not the git-pages Docker action: the runner's
       # Kubernetes backend has no Docker daemon. git-pages accepts the
       # automatic token because it has push access to this repository.

@@ -46,3 +46,39 @@ func TestBudget(t *testing.T) {
 		t.Fatalf("limit = %d, want 2", b.Limit())
 	}
 }
+
+func TestBudgetExhaust(t *testing.T) {
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	b := NewBudget(10, time.Minute)
+	b.now = func() time.Time { return now }
+	if err := b.Take(); err != nil {
+		t.Fatal(err)
+	}
+
+	now = now.Add(30 * time.Second)
+	until := b.Exhaust()
+	want := now.Add(time.Minute)
+	if !until.Equal(want) {
+		t.Fatalf("Exhaust = %v, want %v", until, want)
+	}
+	err := b.Take()
+	var be *BudgetError
+	if !errors.As(err, &be) || !be.RetryAt.Equal(want) {
+		t.Fatalf("err = %v, want RetryAt %v", err, want)
+	}
+	if got := b.Remaining(); got != 0 {
+		t.Fatalf("remaining = %d, want 0", got)
+	}
+	if got := b.ResetAt(); !got.Equal(want) {
+		t.Fatalf("ResetAt = %v, want %v", got, want)
+	}
+
+	// The refused take was not counted; the first call has expired.
+	now = want
+	if got := b.Remaining(); got != 10 {
+		t.Fatalf("remaining = %d, want 10", got)
+	}
+	if err := b.Take(); err != nil {
+		t.Fatalf("take after the pause: %v", err)
+	}
+}

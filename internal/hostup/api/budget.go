@@ -12,7 +12,7 @@ import (
 
 const (
 	// DefaultBudgetLimit and DefaultBudgetWindow are HostUp's per-key
-	// request limit.
+	// request limit. A lower limit leaves room for other users of the key.
 	DefaultBudgetLimit  = 300
 	DefaultBudgetWindow = 5 * time.Minute
 )
@@ -45,6 +45,8 @@ type Budget struct {
 	window time.Duration
 	now    func() time.Time
 	calls  []time.Time
+	// Set by Exhaust: no request is allowed before it.
+	blockedUntil time.Time
 }
 
 // NewBudget returns a budget of limit requests per window.
@@ -63,6 +65,9 @@ func (b *Budget) Take() error {
 	defer b.mu.Unlock()
 	now := b.now()
 	b.expire(now)
+	if now.Before(b.blockedUntil) {
+		return &BudgetError{RetryAt: b.blockedUntil}
+	}
 	if len(b.calls) >= b.limit {
 		return &BudgetError{RetryAt: b.calls[0].Add(b.window)}
 	}
@@ -74,20 +79,39 @@ func (b *Budget) Take() error {
 func (b *Budget) Remaining() int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.expire(b.now())
+	now := b.now()
+	b.expire(now)
+	if now.Before(b.blockedUntil) {
+		return 0
+	}
 	return b.limit - len(b.calls)
 }
 
 // ResetAt returns when the oldest counted request leaves the window, or
-// the zero time if no request is counted.
+// the zero time if no request is counted. After Exhaust, it returns the
+// end of the pause until the pause is over.
 func (b *Budget) ResetAt() time.Time {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.expire(b.now())
+	now := b.now()
+	b.expire(now)
+	if now.Before(b.blockedUntil) {
+		return b.blockedUntil
+	}
 	if len(b.calls) == 0 {
 		return time.Time{}
 	}
 	return b.calls[0].Add(b.window)
+}
+
+// Exhaust refuses every request for one window from now. HostUp's window
+// cannot be read, so a whole window is the shortest pause known to be
+// long enough. It returns when requests are allowed again.
+func (b *Budget) Exhaust() time.Time {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.blockedUntil = b.now().Add(b.window)
+	return b.blockedUntil
 }
 
 // Limit returns the number of requests allowed per window.

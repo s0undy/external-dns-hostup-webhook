@@ -186,7 +186,9 @@ func recordPath(zoneID, recordID string) string {
 }
 
 // do sends a request. Only GET requests are retried: a change that failed
-// may still have been applied.
+// may still have been applied. A GET answered as if the key's budget were
+// used up pauses all requests for a window: retrying would only extend
+// HostUp's block.
 func (c *Client) do(
 	ctx context.Context, action, method, path string, query url.Values,
 	in, out any,
@@ -205,6 +207,13 @@ func (c *Client) do(
 	for attempt := 1; ; attempt++ {
 		retryAfter, err := c.once(ctx, action, method, path, query, body,
 			out)
+		if method == http.MethodGet && keyBlocked(err) {
+			until := c.budget.Exhaust()
+			slog.Warn("HostUp answered 500 internal_error, as it does "+
+				"when the key's request budget is used up; pausing "+
+				"requests", "action", action, "until", until)
+			return err
+		}
 		if err == nil || attempt >= attempts || !retryable(err) {
 			return err
 		}
@@ -234,6 +243,15 @@ func retryable(err error) bool {
 	}
 	// Transport errors.
 	return true
+}
+
+// keyBlocked tells whether err is HostUp's answer to a key whose budget is
+// used up. A real server error looks the same.
+func keyBlocked(err error) bool {
+	var apiErr *Error
+	return errors.As(err, &apiErr) &&
+		apiErr.Status == http.StatusInternalServerError &&
+		apiErr.Code == "internal_error"
 }
 
 // once sends one request and returns the server's Retry-After, if any.

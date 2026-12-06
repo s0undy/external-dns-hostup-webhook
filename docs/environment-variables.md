@@ -8,10 +8,15 @@
 | `BATCH_SIZE`     | Zones fetched per request (1-1000)   | `1000`          |
 | `MAX_FAIL_COUNT` | Failed reads in a row before exiting | `-1` (disabled) |
 | `ZONE_CACHE_TTL` | Seconds the zone list is cached      | `0` (disabled)  |
+| `REQUEST_BUDGET` | Requests per 5 minutes (1-300)       | `300`           |
 
 `MAX_FAIL_COUNT` counts record reads that fail in a row; any successful
 read resets it. When it reaches the limit, the process exits so that
 Kubernetes restarts it.
+
+`REQUEST_BUDGET` is the webhook's share of HostUp's 300 requests per 5
+minutes per key; lower it when the key is used elsewhere too. See
+[Limitations](limitations.md#request-budget).
 
 ## Test and debug
 

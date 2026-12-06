@@ -401,6 +401,59 @@ func TestBudgetExhausted(t *testing.T) {
 	}
 }
 
+func TestKeyBlockedPausesRequests(t *testing.T) {
+	c, f := newTestClient(t, func(w http.ResponseWriter, r *http.Request,
+		_ int,
+	) {
+		if r.Method == http.MethodGet {
+			problem(w, 500, "internal_error")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	err := listRecords(c)
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != "internal_error" {
+		t.Fatalf("err = %v, want internal_error", err)
+	}
+	// Not retried, and nothing more is sent until the window ends.
+	err = c.DeleteRecord(context.Background(), "z", "r")
+	if !errors.Is(err, ErrBudgetExhausted) {
+		t.Fatalf("err = %v, want ErrBudgetExhausted", err)
+	}
+	if len(f.calls) != 1 {
+		t.Fatalf("calls = %d, want 1", len(f.calls))
+	}
+	retryAt := c.Budget().ResetAt()
+	if d := time.Until(retryAt); d < DefaultBudgetWindow-time.Minute ||
+		d > DefaultBudgetWindow {
+		t.Fatalf("paused until %v, want one window from now", retryAt)
+	}
+}
+
+func TestWriteInternalErrorDoesNotPause(t *testing.T) {
+	c, f := newTestClient(t, func(w http.ResponseWriter, _ *http.Request,
+		n int,
+	) {
+		if n == 1 {
+			problem(w, 500, "internal_error")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	if err := c.DeleteRecord(context.Background(), "z", "r"); err == nil {
+		t.Fatal("expected the 500")
+	}
+	if err := c.DeleteRecord(context.Background(), "z", "r"); err != nil {
+		t.Fatalf("second delete: %v", err)
+	}
+	if len(f.calls) != 2 {
+		t.Fatalf("calls = %d, want 2", len(f.calls))
+	}
+}
+
 func TestObserver(t *testing.T) {
 	o := &recordingObserver{}
 	c, _ := newTestClient(t, func(w http.ResponseWriter, _ *http.Request,
@@ -433,7 +486,7 @@ func TestContextCancelStopsRetry(t *testing.T) {
 		_ int,
 	) {
 		cancel()
-		problem(w, 500, "internal_error")
+		problem(w, 503, "unavailable")
 	})
 	c.backoff = time.Hour / 1000
 

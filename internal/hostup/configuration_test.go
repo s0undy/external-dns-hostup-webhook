@@ -14,6 +14,7 @@ var configVars = []string{
 	"HOSTUP_API_KEY", "DRY_RUN", "HOSTUP_DEBUG", "BATCH_SIZE",
 	"DOMAIN_FILTER", "EXCLUDE_DOMAIN_FILTER", "REGEXP_DOMAIN_FILTER",
 	"REGEXP_DOMAIN_FILTER_EXCLUSION", "MAX_FAIL_COUNT", "ZONE_CACHE_TTL",
+	"REQUEST_BUDGET",
 }
 
 // clearEnv unsets every configuration variable for the test. t.Setenv
@@ -41,7 +42,7 @@ func TestNewConfigurationDefaults(t *testing.T) {
 	}
 	if cfg.APIKey != want.APIKey || cfg.BatchSize != want.BatchSize ||
 		cfg.MaxFailCount != want.MaxFailCount || cfg.DryRun ||
-		cfg.Debug || cfg.ZoneCacheTTL != 0 ||
+		cfg.Debug || cfg.ZoneCacheTTL != 0 || cfg.RequestBudget != 300 ||
 		len(cfg.DomainFilter) != 0 || len(cfg.ExcludeDomains) != 0 ||
 		cfg.RegexDomainFilter != "" || cfg.RegexDomainExclusion != "" {
 		t.Fatalf("cfg = %+v", *cfg)
@@ -58,6 +59,7 @@ func TestNewConfigurationValues(t *testing.T) {
 	t.Setenv("EXCLUDE_DOMAIN_FILTER", "x.a.se")
 	t.Setenv("MAX_FAIL_COUNT", "3")
 	t.Setenv("ZONE_CACHE_TTL", "60")
+	t.Setenv("REQUEST_BUDGET", "100")
 
 	cfg, err := NewConfiguration()
 	if err != nil {
@@ -66,7 +68,8 @@ func TestNewConfigurationValues(t *testing.T) {
 	if !cfg.DryRun || !cfg.Debug || cfg.BatchSize != 50 ||
 		!slices.Equal(cfg.DomainFilter, []string{"a.se", "b.se"}) ||
 		!slices.Equal(cfg.ExcludeDomains, []string{"x.a.se"}) ||
-		cfg.MaxFailCount != 3 || cfg.ZoneCacheTTL != 60 {
+		cfg.MaxFailCount != 3 || cfg.ZoneCacheTTL != 60 ||
+		cfg.RequestBudget != 100 {
 		t.Fatalf("cfg = %+v", *cfg)
 	}
 }
@@ -92,6 +95,22 @@ func TestNewConfigurationErrors(t *testing.T) {
 			"batch zero",
 			map[string]string{"HOSTUP_API_KEY": "k", "BATCH_SIZE": "0"},
 			"BATCH_SIZE must be between 1 and 1000",
+		},
+		{
+			"budget too large",
+			map[string]string{
+				"HOSTUP_API_KEY": "k",
+				"REQUEST_BUDGET": "301",
+			},
+			"REQUEST_BUDGET must be between 1 and 300",
+		},
+		{
+			"budget zero",
+			map[string]string{
+				"HOSTUP_API_KEY": "k",
+				"REQUEST_BUDGET": "0",
+			},
+			"REQUEST_BUDGET must be between 1 and 300",
 		},
 		{
 			"negative cache",

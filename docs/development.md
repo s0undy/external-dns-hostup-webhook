@@ -23,6 +23,7 @@ Design decisions:
 | TTL out of range     | Clamped to 60..86400 in `AdjustEndpoints`           |
 | Mixed TTLs in a set  | Report the lowest; the next update aligns them      |
 | Request budget       | Refuse locally when used up (fail fast)             |
+| Read answered `500`  | Taken for a used-up key: pause for one window       |
 | Distribution         | Forgejo repo and package registry, goreleaser       |
 | Docs                 | mkdocs, kept in the repository; generated README    |
 
@@ -69,8 +70,13 @@ cached records are dropped after every apply.
 **API client.** GET requests are retried twice on 429 and 5xx answers,
 with a growing pause and honouring `Retry-After` up to 30 seconds. Writes
 are never retried, since a failed change may still have been applied.
-Every request first takes a slot from a sliding 5-minute window of 300
-requests; when none is left, the request fails without reaching HostUp.
+Every request first takes a slot from a sliding 5-minute window of
+`REQUEST_BUDGET` requests (300 by default, HostUp's limit); when none is
+left, the request fails without reaching HostUp. A GET answered with
+`500 internal_error` is not retried: HostUp answers a used-up key that
+way, so all requests pause for one whole window, the shortest pause known
+to cover HostUp's window. This also covers a restart, when the count
+starts again at zero while HostUp's window carries on.
 
 **Shutdown.** On SIGINT or SIGTERM the health and readiness probes start
 failing and the webhook socket stops accepting connections. Requests in
@@ -96,9 +102,13 @@ HOSTUP_API_KEY = "sk_live_..."
 | `make unit-test`       | Unit tests with the race detector              |
 | `make license-check`   | Dependency licenses                            |
 | `make build`           | Binary in `build/bin/`                         |
-| `make docker-build`    | Local amd64 image                              |
+| `make docker-build`    | Images from `localbuild.Dockerfile`; see below |
 | `make release-check`   | Snapshot release, image included, no publish   |
 | `make generate-readme` | `README.md` from `README.tmpl.md`              |
+
+`make docker-build` builds amd64 and arm64, which needs a buildx builder
+with the `docker-container` driver or the containerd image store. For one
+local image: `make docker-build PLATFORMS=linux/amd64 BUILD_FLAGS=--load`.
 
 ## Tests
 
@@ -109,6 +119,18 @@ HOSTUP_API_KEY = "sk_live_..."
   `_edns-probe` label; `scripts/api-probe/cleanup.sh ZONE_ID` deletes all
   of them. What the probes found is in
   [HostUp API notes](hostup-api-notes.md).
+- **Live API test**: `TestLiveRoundTrip` runs the provider against a real
+  zone: it creates records of every supported type below
+  `_edns-probe-live` (SRV, multi-string TXT, IDN names and targets, a
+  wildcard, a non-apex ALIAS, and an apex ALIAS unless the apex has one),
+  updates some of them and deletes them all, and checks after each step
+  that the records read back match the adjusted endpoints. It catches
+  HostUp changing its answers, such as SRV `weight` and `port` moving out
+  of `value`. It is skipped with `-short` (as in `make unit-test`) and
+  unless `HOSTUP_API_KEY` and `HOSTUP_TEST_ZONE` are set, and costs about
+  60 requests of the key's budget. Run it with
+  `HOSTUP_TEST_ZONE=example.com go test -count=1 -run TestLiveRoundTrip
+  ./internal/hostup/provider`.
 - **End-to-end**: `test/e2e/README.md` runs ExternalDNS with the webhook in
   kind against a real zone. Last run for v0.2.0: create, update, apex,
   TLSA, non-apex ALIAS, multi-string TXT, wildcard, restart without
@@ -121,8 +143,11 @@ Forgejo Actions run on the runner labels `docker` and `dind`:
 
 - `ci.yml` (push to `main`, pull requests; `docker`, in `node:24-trixie`):
   static analysis, unit tests, license check, build.
-- `docs.yml` (docs changes; `docker`, in `node:24-trixie`):
-  `mkdocs build --strict`.
+- `docs.yml` (docs changes, tags `v*`; `docker`, in `node:24-trixie`):
+  `mkdocs build --strict`, with the latest `v*` tag as the image tag in
+  the examples. Pushes to `main`, tags and manual runs publish the site to
+  <https://pages.josefssonit.se/external-dns-hostup-webhook/> with
+  `git-pages-cli`; pull requests only build it.
 - `release.yml` (tags `v*`; `dind`): goreleaser builds the binary and the
   image, pushes it to `git.josefssonit.se/s0undy/external-dns-hostup-webhook`
   and creates the Forgejo release. It needs the Actions secret
@@ -133,10 +158,10 @@ To release, regenerate the README for the new version, commit, and push a
 `v*` tag. goreleaser's precheck (`scripts/release_precheck.sh`) fails if
 `go mod tidy` or `make fmt` change anything.
 
-Releases are **amd64 only**: the Talos runner nodes have no `binfmt_misc`,
-so QEMU cannot be set up. Building arm64 again needs the
-`siderolabs/binfmt-misc` extension on the nodes, `arm64` back in
-`.goreleaser.yaml` (`goarch` and `platforms`), and a
-`docker/setup-qemu-action` step in `release.yml`.
+Releases are built for amd64 and arm64. The runner nodes (Talos) have no
+`binfmt_misc`, so QEMU cannot be set up, and none is needed: goreleaser
+cross-compiles the binary and the `Dockerfile` only copies it into the
+base image. A `RUN` step in the `Dockerfile` would need emulation for
+arm64 and fail.
 
 Renovate keeps dependencies current (`renovate.json`).

@@ -26,6 +26,10 @@ make generate-readme   # README.md from README.tmpl.md
 
 Single test: `go test -race ./internal/hostup/provider -run TestName`.
 
+Live API test (real zone, about 60 requests of the key budget):
+`HOSTUP_TEST_ZONE=example.com go test -count=1 -run TestLiveRoundTrip
+./internal/hostup/provider`; skipped with `-short` or without the zone.
+
 CI (`.forgejo/workflows/ci.yml`) runs static-analysis, unit-test,
 license-check and build; docs changes run `mkdocs build --strict`.
 
@@ -39,9 +43,11 @@ license-check and build; docs changes run `mkdocs build --strict`.
   metrics socket serves health, readiness and Prometheus metrics.
 - `internal/hostup/api`: HTTP client. GETs retry on 429/5xx; writes never
   retry. Every request first takes a slot from `Budget` (sliding window,
-  300 requests / 5 min) and fails locally when none is left, because
-  HostUp answers an exhausted key with an indistinguishable `500` and
-  blocks it.
+  `REQUEST_BUDGET` requests / 5 min, at most 300) and fails locally when
+  none is left, because HostUp answers an exhausted key with an
+  indistinguishable `500` and blocks it. A GET answered with
+  `500 internal_error` is taken for that block: it is not retried and
+  `Budget.Exhaust` pauses all requests for a window.
 - `internal/hostup/provider`: the ExternalDNS provider.
   - `provider.go`: `Records` reads zones and records into a `snapshot`
     that `ApplyChanges` reuses for 30s (`snapshotTTL`) to save requests;
@@ -70,8 +76,9 @@ license-check and build; docs changes run `mkdocs build --strict`.
   formatting. Go files start with the SPDX GPL-3.0-or-later header.
 - `README.md` is generated: edit `README.tmpl.md` (`{{ .Version }}`
   placeholder) and run `make generate-readme`.
-- Releases are amd64 only (see `docs/development.md` for why). To release:
-  regenerate the README for the new version, commit, push a `v*` tag.
+- Releases are amd64 and arm64, without QEMU: keep `RUN` steps out of
+  the `Dockerfile`. To release: regenerate the README for the new
+  version, commit, push a `v*` tag.
   goreleaser's precheck fails if `go mod tidy` or `make fmt` change
   anything.
 - Manual API testing: `scripts/api-probe/hostup.sh METHOD PATH [BODY]`

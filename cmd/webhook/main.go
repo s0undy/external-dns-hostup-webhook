@@ -59,6 +59,8 @@ func run(sig <-chan os.Signal) error {
 
 	m := metrics.New()
 	client, err := api.New(cfg.APIKey,
+		api.WithBudget(api.NewBudget(cfg.RequestBudget,
+			api.DefaultBudgetWindow)),
 		api.WithObserver(m),
 		api.WithUserAgent("external-dns-hostup-webhook/"+Version))
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"regexp"
 
+	"git.josefssonit.se/s0undy/external-dns-hostup-webhook/internal/hostup/api"
 	"github.com/codingconcepts/env"
 	"sigs.k8s.io/external-dns/endpoint"
 )
@@ -40,6 +41,8 @@ type Configuration struct {
 	MaxFailCount int `env:"MAX_FAIL_COUNT" default:"-1"`
 	// Zone cache TTL in seconds; zero disables the cache.
 	ZoneCacheTTL int `env:"ZONE_CACHE_TTL" default:"0"`
+	// API requests allowed per budget window.
+	RequestBudget int `env:"REQUEST_BUDGET" default:"300"`
 }
 
 // NewConfiguration reads and validates the configuration.
@@ -63,6 +66,11 @@ func (c *Configuration) validate() error {
 		errs = append(errs, fmt.Errorf(
 			"BATCH_SIZE must be between 1 and %d, got %d",
 			MaxBatchSize, c.BatchSize))
+	}
+	if c.RequestBudget < 1 || c.RequestBudget > api.DefaultBudgetLimit {
+		errs = append(errs, fmt.Errorf(
+			"REQUEST_BUDGET must be between 1 and %d, got %d",
+			api.DefaultBudgetLimit, c.RequestBudget))
 	}
 	if c.ZoneCacheTTL < 0 {
 		errs = append(errs, fmt.Errorf(

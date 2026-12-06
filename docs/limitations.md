@@ -96,7 +96,13 @@ the window ends.
 The webhook counts its requests in a sliding 5-minute window and refuses a
 request locally when the budget is used up; ExternalDNS then retries on its
 next loop. The count restarts when the process restarts, while HostUp's
-window carries on.
+window carries on, and requests made with the same key elsewhere are not
+counted. So when a read is answered with `500 internal_error`, the webhook
+takes the budget as used up: it does not retry and sends no request for
+the next 5 minutes. A real HostUp server error causes the same pause.
+
+If the key is also used elsewhere, set `REQUEST_BUDGET` to the webhook's
+share of the 300 requests.
 
 In normal operation a sync costs one request for the zone list (or none,
 with `ZONE_CACHE_TTL`) plus one per zone; records read by a sync are reused
