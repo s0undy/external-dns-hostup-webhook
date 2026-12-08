@@ -152,9 +152,11 @@ Forgejo Actions run on the runner labels `docker` and `dind`:
   `git-pages-cli`; pull requests only build it.
 - `release.yml` (tags `v*`; `dind`): goreleaser builds the binary and the
   image, pushes it to `git.josefssonit.se/s0undy/external-dns-hostup-webhook`
-  and creates the Forgejo release. It needs the Actions secret
-  `RELEASE_TOKEN`: a Forgejo access token with `write:package` and
-  `write:repository`.
+  and `ghcr.io/s0undy/external-dns-hostup-webhook`, and creates the
+  Forgejo release. It needs two Actions secrets: `RELEASE_TOKEN`, a
+  Forgejo access token with `write:package` and `write:repository`, and
+  `GHCR_TOKEN`, a GitHub classic token with `write:packages` (GHCR does
+  not accept fine-grained tokens).
 
 To release, set the new version in `README.md` (the note and the image
 tag in the example), commit, and push a `v*` tag. goreleaser's precheck

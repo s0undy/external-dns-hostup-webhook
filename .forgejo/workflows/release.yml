@@ -35,6 +35,14 @@ jobs:
           username: ${{ github.actor }}
           # A Forgejo access token with write:package and write:repository.
           password: ${{ secrets.RELEASE_TOKEN }}
+      - name: Log in to GHCR
+        uses: https://github.com/docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: s0undy
+          # A GitHub classic token with write:packages; GHCR does not
+          # accept fine-grained tokens.
+          password: ${{ secrets.GHCR_TOKEN }}
       - name: Release with GoReleaser
         uses: https://github.com/goreleaser/goreleaser-action@v7
         with:
