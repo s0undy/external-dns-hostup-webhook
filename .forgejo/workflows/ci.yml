@@ -11,7 +11,7 @@ jobs:
     # Pinned so git, make and gcc (for -race) do not depend on the
     # runner's default image.
     container:
-      image: node:24-trixie
+      image: node:26-trixie
     steps:
       - name: Checkout
         uses: https://code.forgejo.org/actions/checkout@v7
