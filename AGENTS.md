@@ -3,7 +3,7 @@
 This file provides guidance to AI coding agents when working with code in
 this repository.
 
-ExternalDNS webhook provider for HostUp DNS (Go, GPL-3.0-or-later). The
+ExternalDNS webhook provider for HostUp DNS (Go, Apache-2.0). The
 design rationale, layout and request flow are documented in
 `docs/development.md`; observed HostUp API behaviour (which overrides
 HostUp's published docs) is in `docs/hostup-api-notes.md`. Read those
@@ -73,7 +73,7 @@ license-check and build; docs changes run `mkdocs build --strict`.
 ## Conventions
 
 - Lines max 80 columns (enforced by `lll`, tab width 4), gofumpt
-  formatting. Go files start with the SPDX GPL-3.0-or-later header.
+  formatting. Go files start with the SPDX Apache-2.0 header.
 - `README.md` is generated: edit `README.tmpl.md` (`{{ .Version }}`
   placeholder) and run `make generate-readme`.
 - Releases are amd64 and arm64, without QEMU: keep `RUN` steps out of
