@@ -6,6 +6,12 @@ The webhook is released as an OCI image in the Forgejo package registry:
 git.josefssonit.se/s0undy/external-dns-hostup-webhook:{{ config.extra.image_tag }}
 ```
 
+The same image is also published to GitHub, for when Forgejo is down:
+
+```
+ghcr.io/s0undy/external-dns-hostup-webhook:{{ config.extra.image_tag }}
+```
+
 It runs as a sidecar in the ExternalDNS pod. The examples below use the
 official [ExternalDNS Helm chart][chart], either directly or through Flux.
 

@@ -29,6 +29,8 @@ archives:
 dockers_v2:
   - images:
       - "{{ .Env.REGISTRY }}/{{ .Env.IMAGE_NAME }}"
+      # Fallback for when Forgejo is down.
+      - "ghcr.io/s0undy/{{ .Env.IMAGE_NAME }}"
     platforms:
       - linux/amd64
       - linux/arm64
