@@ -1,15 +1,21 @@
 # ExternalDNS - HostUp Webhook
 
+[![CI][ci-badge]][ci]
+[![Documentation][docs-badge]][docs]
+[![License: Apache-2.0][license-badge]](LICENSE)
+
+[ci-badge]: https://git.josefssonit.se/s0undy/external-dns-hostup-webhook/actions/workflows/ci.yml/badge.svg?branch=main
+[ci]: https://git.josefssonit.se/s0undy/external-dns-hostup-webhook/actions?workflow=ci.yml
+[docs-badge]: https://img.shields.io/badge/docs-pages-blue
+[docs]: https://pages.josefssonit.se/external-dns-hostup-webhook/
+[license-badge]: https://img.shields.io/badge/license-Apache--2.0-blue
+
 > [!NOTE]
 > The latest version is **v0.2.0**.
 
 [ExternalDNS](https://github.com/kubernetes-sigs/external-dns) keeps DNS
 records in step with Kubernetes resources. This webhook lets it manage
 [HostUp](https://hostup.se) DNS zones.
-
-The full documentation is published at
-<https://pages.josefssonit.se/external-dns-hostup-webhook/>. Its source is in
-[docs/](docs/index.md) and builds with `mkdocs build`.
 
 ## Quickstart
 
@@ -82,10 +88,6 @@ make unit-test
 make build
 make release-check     # snapshot release, images included
 ```
-
-`scripts/api-probe/` holds the scripts used to check the HostUp API; they
-read `HOSTUP_API_KEY` from the environment (for example from a gitignored
-`mise.local.toml`).
 
 ## License
 

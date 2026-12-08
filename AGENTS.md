@@ -21,7 +21,6 @@ make unit-test         # gotestsum, -race -short -cover, reports in build/
 make license-check     # go-licenses, ignores licenses/ignore-list.txt
 make build             # build/bin/external-dns-hostup-webhook
 make release-check     # goreleaser snapshot, no publish
-make generate-readme   # README.md from README.tmpl.md
 ```
 
 Single test: `go test -race ./internal/hostup/provider -run TestName`.
@@ -74,11 +73,9 @@ license-check and build; docs changes run `mkdocs build --strict`.
 
 - Lines max 80 columns (enforced by `lll`, tab width 4), gofumpt
   formatting. Go files start with the SPDX Apache-2.0 header.
-- `README.md` is generated: edit `README.tmpl.md` (`{{ .Version }}`
-  placeholder) and run `make generate-readme`.
 - Releases are amd64 and arm64, without QEMU: keep `RUN` steps out of
-  the `Dockerfile`. To release: regenerate the README for the new
-  version, commit, push a `v*` tag.
+  the `Dockerfile`. To release: set the new version in
+  `README.md` (the note and the image tag), commit, push a `v*` tag.
   goreleaser's precheck fails if `go mod tidy` or `make fmt` change
   anything.
 - Manual API testing: `scripts/api-probe/hostup.sh METHOD PATH [BODY]`

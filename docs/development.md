@@ -104,11 +104,13 @@ HOSTUP_API_KEY = "sk_live_..."
 | `make build`           | Binary in `build/bin/`                         |
 | `make docker-build`    | Images from `localbuild.Dockerfile`; see below |
 | `make release-check`   | Snapshot release, image included, no publish   |
-| `make generate-readme` | `README.md` from `README.tmpl.md`              |
 
 `make docker-build` builds amd64 and arm64, which needs a buildx builder
 with the `docker-container` driver or the containerd image store. For one
 local image: `make docker-build PLATFORMS=linux/amd64 BUILD_FLAGS=--load`.
+
+The documentation site is built from `docs/` with `mkdocs build`, which
+needs `mkdocs-material` and `mkdocs-macros-plugin`.
 
 ## Tests
 
@@ -141,12 +143,12 @@ local image: `make docker-build PLATFORMS=linux/amd64 BUILD_FLAGS=--load`.
 
 Forgejo Actions run on the runner labels `docker` and `dind`:
 
-- `ci.yml` (push to `main`, pull requests; `docker`, in `node:24-trixie`):
-  static analysis, unit tests, license check, build.
-- `docs.yml` (docs changes, tags `v*`; `docker`, in `node:24-trixie`):
-  `mkdocs build --strict`, with the latest `v*` tag as the image tag in
-  the examples. Pushes to `main`, tags and manual runs publish the site to
-  <https://pages.josefssonit.se/external-dns-hostup-webhook/> with
+- `ci.yml` (push to `main`, pull requests; `docker`, in a pinned `node`
+  image): static analysis, unit tests, license check, build.
+- `docs.yml` (docs changes, tags `v*`; `docker`, in a pinned `node`
+  image): `mkdocs build --strict`, with the latest `v*` tag as the image
+  tag in the examples. Pushes to `main`, tags and manual runs publish the
+  site to <https://pages.josefssonit.se/external-dns-hostup-webhook/> with
   `git-pages-cli`; pull requests only build it.
 - `release.yml` (tags `v*`; `dind`): goreleaser builds the binary and the
   image, pushes it to `git.josefssonit.se/s0undy/external-dns-hostup-webhook`
@@ -154,9 +156,10 @@ Forgejo Actions run on the runner labels `docker` and `dind`:
   `RELEASE_TOKEN`: a Forgejo access token with `write:package` and
   `write:repository`.
 
-To release, regenerate the README for the new version, commit, and push a
-`v*` tag. goreleaser's precheck (`scripts/release_precheck.sh`) fails if
-`go mod tidy` or `make fmt` change anything.
+To release, set the new version in `README.md` (the note and the image
+tag in the example), commit, and push a `v*` tag. goreleaser's precheck
+(`scripts/release_precheck.sh`) fails if `go mod tidy` or `make fmt`
+change anything.
 
 Releases are built for amd64 and arm64. The runner nodes (Talos) have no
 `binfmt_misc`, so QEMU cannot be set up, and none is needed: goreleaser

@@ -33,14 +33,6 @@ show: ## Show variables
 	@echo "GITSHA        = $(GITSHA)"
 	@echo "IMAGE         = $(IMAGE)"
 
-##@ Documentation
-
-README.md: README.tmpl.md
-	./scripts/generate_readme.sh $(VERSION)
-
-.PHONY: generate-readme
-generate-readme: README.md ## Generate README.md from its template
-
 ##@ Code analysis
 
 .PHONY: fmt
