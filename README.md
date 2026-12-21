@@ -17,7 +17,7 @@
 [license-badge]: https://img.shields.io/badge/license-Apache--2.0-blue
 
 > [!NOTE]
-> The latest version is **v0.3.1**.
+> The latest version is **v0.3.2**.
 
 > [!IMPORTANT]
 > This is an independent community project. Neither the project nor its
@@ -53,7 +53,7 @@ provider:
   webhook:
     image:
       repository: git.josefssonit.se/s0undy/external-dns-hostup-webhook
-      tag: "v0.3.1"
+      tag: "v0.3.2"
     env:
       - name: HOSTUP_API_KEY
         valueFrom:
